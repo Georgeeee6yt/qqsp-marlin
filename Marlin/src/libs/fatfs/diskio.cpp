@@ -195,8 +195,15 @@ DRESULT disk_ioctl (
 	return(RES_OK);
 };
 
+#if ENABLED(QQS_UI)
+  uint32_t qqs_wifi_fattime();   // module/mks_wifi/qqs_wifi_web.cpp (M2016)
+#endif
+
 DWORD get_fattime (void) {
-	
+	#if ENABLED(QQS_UI)
+	  const uint32_t q = qqs_wifi_fattime();
+	  if (q) return q;
+	#endif
 	uint32_t  d,ret;
 		
 	d=2018-1980;

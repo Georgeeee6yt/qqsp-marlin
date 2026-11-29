@@ -216,6 +216,7 @@ static uint32_t t_ms, t_xfer, tmo;
 static uint32_t addr, img_size, pos, seq;
 static uint16_t blk;
 static uint8_t wr_h[16], wr_chk;               // the FLASH_DATA block in flight (for a resend)
+static uint32_t wr_pos, last_poll;              // offset of the block in flight; previous espf_poll (write timing)
 static bool owns = false, sd_on = false, f_on = false, waiting = false;
 static uint16_t rep0;
 static Md5 md;
@@ -286,9 +287,15 @@ static void read_resume(const uint8_t why, const bool abort = true) {
   go(S_READ_ABORT);
 }
 
+static void worst(uint16_t &mx, uint16_t &at, const uint32_t ms, const uint32_t off) {
+  if (ms > mx) { mx = ms > 0xFFFF ? 0xFFFF : uint16_t(ms); at = uint16_t(off >> 10); }
+}
+
 void espf_poll() {
   if (!espf.running) return;
   const uint32_t now = espf_hal_ms();
+  if (st == S_WRITE) worst(espf.gap_max, espf.gap_at, now - last_poll, pos);
+  last_poll = now;
 
   switch (st) {
 
@@ -492,6 +499,7 @@ void espf_poll() {
           // 2.0.0 s_flash_data), so a block damaged on the wire can simply be sent again, same seq.
           const bool wire = code == 0xC100 || code == 0xC000 || code == 0xC800 || code == 0xC900;
           if (!wire || ++espf.retries > WRITE_RESENDS) return fail(EE_CMD, code);
+          if (espf.retries <= 3) espf.rs_at[espf.retries - 1] = uint16_t(wr_pos >> 10);
           send_cmd(0x03, wr_h, 16, FBUF, blk, wr_chk);
           t_ms = espf_hal_ms();
           return;
@@ -499,6 +507,7 @@ void espf_poll() {
         if (r < 0) return;
         if (!r) { if (now - t_ms > 10000) fail(EE_TIMEOUT); return; }
         waiting = false;
+        worst(espf.esp_max, espf.esp_at, now - t_ms, wr_pos);
         xfer_progress();
       }
       if (pos >= img_size) {
@@ -512,7 +521,9 @@ void espf_poll() {
       }
       uint8_t *d = FBUF;
       const uint16_t n = (img_size - pos) > blk ? blk : uint16_t(img_size - pos);
+      const uint32_t t_sd = espf_hal_ms();
       if (espf_hal_fread(d, n) != n) return fail(EE_SDWRITE);
+      worst(espf.sd_max, espf.sd_at, espf_hal_ms() - t_sd, pos);
       md5_update(md, d, n);
       if (n < blk) memset(d + n, 0xFF, blk - n);      // the stub only writes what is left of the size
       uint8_t chk = 0xEF;
@@ -520,6 +531,7 @@ void espf_poll() {
       put32(wr_h, blk); put32(wr_h + 4, seq); put32(wr_h + 8, 0); put32(wr_h + 12, 0);
       wr_chk = chk;                       // FBUF keeps the block until the stub has taken it
       send_cmd(0x03, wr_h, 16, d, blk, chk);
+      wr_pos = pos;
       pos += n; seq++;
       waiting = true; t_ms = espf_hal_ms();
       return;

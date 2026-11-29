@@ -39,6 +39,8 @@ def run(name, op, sdfiles, flash, faults=(), expect_err=0, check=None, env=None)
     if 'AddressSanitizer' in r.stderr or 'runtime error' in r.stderr:
         ok = False; res += '  SANITIZER: ' + r.stderr[-800:]
     print('%-4s %-30s %5.1fs  %s' % ('ok' if ok else 'FAIL', name, dt, res))
+    tm = [l for l in r.stdout.splitlines() if l.startswith('TIMING')]
+    if tm and op != 'backup': print('     %-30s        %s' % ('', tm[0]))
     if not ok:
         fails += 1
         print(r.stderr[-1500:])

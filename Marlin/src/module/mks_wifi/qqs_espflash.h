@@ -60,6 +60,11 @@ struct EspfStatus {
   uint32_t flash_size;  // from the flash ID
   uint32_t flash_id;    // raw RDID (manufacturer | device << 8 ...)
   uint32_t stage_ms;    // when the current stage started (espf_hal_ms)
+  // write: where the time went (ms, and the KB offset of that block)
+  uint16_t sd_max, sd_at;     // slowest SD card read of one block
+  uint16_t esp_max, esp_at;   // slowest answer from the module (send -> answer seen, wire time included)
+  uint16_t gap_max, gap_at;   // longest time espf_poll was not called (the rest of the firmware held it up)
+  uint16_t rs_at[3];          // KB offsets of the first blocks sent again
   char file[13];        // 8.3 name of the backup file written
 };
 extern EspfStatus espf;

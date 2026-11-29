@@ -765,6 +765,12 @@ namespace qqs {
         text(0, 62, F_S, C_OK, C_BG, v);
       }
       else text(0, 62, F_S, C_WARN, C_BG, "40 秒內沒收到模組回報");
+      if (espf.op != ESPF_BACKUP) {         // where the write spent its time (the 59% stall hunt)
+        sprintf_P(v, PSTR("讀卡 最長 %ums 在 %uK"), espf.sd_max, espf.sd_at);       // drawn with F_S
+        text(0, 82, F_S, C_MUTED, C_BG, v);
+        sprintf_P(v, PSTR("等模組 最長 %ums 在 %uK"), espf.esp_max, espf.esp_at);  // drawn with F_S
+        text(0, 97, F_S, C_MUTED, C_BG, v);
+      }
     }
     else if (espf.stage == EST_XFER && espf.total) {
       sprintf_P(v, PSTR("%u%%"), pct);
@@ -783,7 +789,14 @@ namespace qqs {
     }
 
     // link (bottom of the right panel)
-    if (espf.flash_size) {
+    if (espf.flash_size && !espf.running && !espf.err && espf.op != ESPF_BACKUP) {
+      sprintf_P(v, PSTR("停住 最長 %ums 在 %uK"), espf.gap_max, espf.gap_at);       // drawn with F_S
+      text(0, 112, F_S, C_MUTED, C_BG, v);
+      if (espf.retries) sprintf_P(v, PSTR("重送 %u 次 在 %u %u %uK"), espf.retries, espf.rs_at[0], espf.rs_at[1], espf.rs_at[2]);  // drawn with F_S
+      else sprintf_P(v, PSTR("%lu bps　沒有重送"), (unsigned long)espf.baud);       // drawn with F_S
+      text(0, 128, F_S, espf.retries ? C_WARN : C_DIM, C_BG, v);
+    }
+    else if (espf.flash_size) {
       if (espf.retries) sprintf_P(v, espf.op == ESPF_BACKUP ? PSTR("%lu bps　重讀 %u 次") : PSTR("%lu bps　重送 %u 次"),   // drawn with F_S
                                   (unsigned long)espf.baud, espf.retries);
       else sprintf_P(v, PSTR("%lu bps"), (unsigned long)espf.baud);

@@ -88,6 +88,8 @@ int main(int argc, char **argv) {
   printf("RESULT op=%s err=%u code=%#x stage=%s baud=%u flash=%u id=%06x done=%u/%u bps=%u retries=%u reported=%u file=%s sd_balanced=%d tx=%lu\n",
          op.c_str(), espf.err, espf.err_code, stages[espf.stage], espf.baud, espf.flash_size, espf.flash_id,
          espf.done, espf.total, espf.bps, espf.retries, espf.reported, espf.file, sd_opens == 0, tx_bytes);
+  printf("TIMING sd=%ums@%uK esp=%ums@%uK gap=%ums@%uK resend_at=%u,%u,%uK\n", espf.sd_max, espf.sd_at,
+         espf.esp_max, espf.esp_at, espf.gap_max, espf.gap_at, espf.rs_at[0], espf.rs_at[1], espf.rs_at[2]);
   uint8_t m[16]; espf_md5((const uint8_t *)"abc", 3, m);
   printf("md5(abc)=");
   for (int i = 0; i < 16; i++) printf("%02x", m[i]);

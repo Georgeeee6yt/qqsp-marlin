@@ -14,6 +14,9 @@
  *   M2015 A<1|2|3> pause / resume / stop the SD print, as the printer's own buttons do (v3.2.22):
  *                    "QQSC <code>"  0 done, 1 no print, 2 already stopping, 3 not paused / already paused,
  *                    4 nozzle cold (resume), 5 bad argument, 6 printer busy (the UI's G-code slot is in use)
+ *   M2016 T<secs>  the time from the module's NTP sync (v3.2.24), Unix seconds already in local time (UTC+8);
+ *                  no answer. Files created or written on the card get this time (FatFs get_fattime) instead of
+ *                  the fixed 2018-02-12 the FB4S driver used; before the first M2016 after power-up they still do.
  *
  * While an SD print waits for its temperatures (M109 / M190) Marlin runs only idle(), so nothing reads the
  * module: qqs_wifi_task() reads it then, answers the module's status queries directly and queues the rest.
@@ -153,6 +156,35 @@ static void ctl(const char *arg) {
   out(b);
 }
 
+// ---- M2016: wall clock from the module ----
+
+static uint32_t clk_s, clk_ms;           // local Unix seconds at millis() == clk_ms; 0 = not set
+
+static void set_clock(const char *arg) {
+  while (*arg == ' ') arg++;
+  if (*arg != 'T' && *arg != 't') return;
+  const uint32_t t = strtoul(arg + 1, nullptr, 10);
+  if (t < 1735689600UL) return;          // before 2025: the module has not synced
+  clk_s = t; clk_ms = millis();
+}
+
+// FAT timestamp of now, 0 = no clock. Refreshed by every status query, so millis() never runs far.
+uint32_t qqs_wifi_fattime() {
+  if (!clk_s) return 0;
+  const uint32_t t = clk_s + (millis() - clk_ms) / 1000;
+  const uint32_t secs = t % 86400UL;
+  // days since 1970-01-01 -> y/m/d (H. Hinnant's civil_from_days)
+  const int32_t z = int32_t(t / 86400UL) + 719468;
+  const int32_t era = z / 146097, doe = z - era * 146097;
+  const int32_t yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+  const int32_t doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+  const int32_t mp = (5 * doy + 2) / 153;
+  const uint32_t d = doy - (153 * mp + 2) / 5 + 1, m = mp < 10 ? mp + 3 : mp - 9;
+  const uint32_t y = yoe + era * 400 + (m <= 2);
+  if (y < 1980 || y > 2107) return 0;
+  return ((y - 1980) << 25) | (m << 21) | (d << 16) | ((secs / 3600) << 11) | ((secs / 60 % 60) << 5) | (secs % 60 / 2);
+}
+
 // ---- dispatch ----
 
 static bool is(const char *line, PGM_P cmd) {
@@ -165,6 +197,7 @@ bool qqs_wifi_direct(const char *line) {
   if (is(line, PSTR("M2013"))) { list_start(line + 5); return true; }
   if (is(line, PSTR("M2014"))) { print_start(line + 5); return true; }
   if (is(line, PSTR("M2015"))) { ctl(line + 5); return true; }
+  if (is(line, PSTR("M2016"))) { set_clock(line + 5); return true; }
   if (qqs_wifi_idle_ctx) {   // the module's own status queries, while the queue is stuck in a heat wait
     if (is(line, PSTR("M997"))) { mks_m997(); return true; }
     if (is(line, PSTR("M991"))) { mks_m991(); return true; }

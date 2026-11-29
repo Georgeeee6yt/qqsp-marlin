@@ -5,3 +5,4 @@ extern bool qqs_wifi_idle_ctx;          // mks_wifi_input is being fed from idle
 bool qqs_wifi_direct(const char *line); // a G-code line from the module answered here: true = handled
 void qqs_wifi_task();                   // call from idle()
 bool mks_wifi_in_input();               // mks_wifi.cpp
+uint32_t qqs_wifi_fattime();            // FAT date/time from the module's NTP clock (M2016), 0 = not set
