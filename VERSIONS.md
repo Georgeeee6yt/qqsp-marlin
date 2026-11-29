@@ -4,6 +4,7 @@
 
 | 版本 | commit | 說明 |
 |---|---|---|
+| v3.2.24 | [`a9f6a02`](https://github.com/Georgeeee6yt/qqsp-marlin/commit/a9f6a02a1e768df972d4afc7169b8185b2181fe0) | v3.2.24: Wi-Fi module flasher records where a write spends its time (59% stall hunt); FAT file times from the module's NTP clock (M2016) |
 | v3.2.23 | [`eefa933`](https://github.com/Georgeeee6yt/qqsp-marlin/commit/eefa9335f5254e2f0919d3b40458ca7ebcf150f1) | v3.2.23: Smooth LA fixes from GPT's review (G01-G03, quick_stop order); M2011 lookahead-tail counter |
 | v3.2.22 | [`d19c29e`](https://github.com/Georgeeee6yt/qqsp-marlin/commit/d19c29ec508125129657d62d4442ee0558700ff0) | v3.2.22: pause / resume / stop from the Wi-Fi module's web page (M2015) |
 | v3.2.21 | [`c99d5d4`](https://github.com/Georgeeee6yt/qqsp-marlin/commit/c99d5d4b45a458c34d8828650fb7730e96f8fa4a) | v3.2.21: wait for the SD card to finish writing before FatFs sync returns and before the card is reset |
