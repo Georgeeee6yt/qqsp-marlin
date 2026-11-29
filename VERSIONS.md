@@ -4,6 +4,7 @@
 
 | 版本 | commit | 說明 |
 |---|---|---|
+| v3.2.23 | [`eefa933`](https://github.com/Georgeeee6yt/qqsp-marlin/commit/eefa9335f5254e2f0919d3b40458ca7ebcf150f1) | v3.2.23: Smooth LA fixes from GPT's review (G01-G03, quick_stop order); M2011 lookahead-tail counter |
 | v3.2.22 | [`d19c29e`](https://github.com/Georgeeee6yt/qqsp-marlin/commit/d19c29ec508125129657d62d4442ee0558700ff0) | v3.2.22: pause / resume / stop from the Wi-Fi module's web page (M2015) |
 | v3.2.21 | [`c99d5d4`](https://github.com/Georgeeee6yt/qqsp-marlin/commit/c99d5d4b45a458c34d8828650fb7730e96f8fa4a) | v3.2.21: wait for the SD card to finish writing before FatFs sync returns and before the card is reset |
 | v3.2.20 | [`344defb`](https://github.com/Georgeeee6yt/qqsp-marlin/commit/344defbaa90cc99ca47a6f9cc22e921758b42478) | v3.2.20: Wi-Fi upload gives the heaters back on every exit; kill screen shows the temperatures |
@@ -78,5 +79,6 @@ git tag v3.2.19 7747c1b2b7d999e89481943f263d307c64079887
 git tag v3.2.20 344defbaa90cc99ca47a6f9cc22e921758b42478
 git tag v3.2.21 c99d5d4b45a458c34d8828650fb7730e96f8fa4a
 git tag v3.2.22 d19c29ec508125129657d62d4442ee0558700ff0
+git tag v3.2.23 eefa9335f5254e2f0919d3b40458ca7ebcf150f1
 git push origin --tags
 ```
