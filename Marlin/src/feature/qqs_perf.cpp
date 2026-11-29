@@ -12,7 +12,7 @@
 namespace qqs_perf {
 
   Acc isr, sla, plan, ik;
-  volatile uint32_t blocks, low_blocks, empty_events;
+  volatile uint32_t blocks, low_blocks, empty_events, sla_upd, sla_tail;
   volatile bool printing, had_block;
   static millis_t since_ms;
   static bool printed_in_window;
@@ -35,7 +35,7 @@ namespace qqs_perf {
   static void reset() {
     hal.isr_off();
     isr = sla = plan = ik = Acc();
-    blocks = low_blocks = empty_events = 0;
+    blocks = low_blocks = empty_events = sla_upd = sla_tail = 0;
     hal.isr_on();
     since_ms = millis();
     printed_in_window = printing;
@@ -47,7 +47,7 @@ namespace qqs_perf {
   void report(const bool do_reset) {
     hal.isr_off();
     const Acc i = isr, s = sla;
-    const uint32_t b = blocks, lb = low_blocks, ee = empty_events;
+    const uint32_t b = blocks, lb = low_blocks, ee = empty_events, su = sla_upd, st = sla_tail;
     hal.isr_on();
     const Acc p = plan, k = ik;
 
@@ -66,8 +66,12 @@ namespace qqs_perf {
     #if ENABLED(SMOOTH_LIN_ADVANCE)
       SERIAL_ECHOPGM("   smooth LA update: "); echo_d1(pct10(s.cyc));
       SERIAL_ECHOLNPGM("% CPU, avg ", avg_us(s), " us, max ", us(s.max), " us");
+      // v3.2.23: how often the lookahead (B/U horizon) reached the end of the planner queue while printing.
+      // Each hit makes LA aim at zero pressure; a few per stop are normal, many mean the queue is too short.
+      SERIAL_ECHOPGM("   LA lookahead hit queue end: ", st, " of ", su, " updates (");
+      echo_d1(su ? uint32_t(uint64_t(st) * 1000 / su) : 0UL); SERIAL_ECHOLNPGM("%)");
     #else
-      UNUSED(s);
+      UNUSED(s); UNUSED(su); UNUSED(st);
     #endif
     SERIAL_ECHOPGM(" planner: ", p.n, " blocks (", uint32_t(uint64_t(p.n) * 1000 / ms), "/s), avg ", avg_us(p), " us, max ", us(p.max), " us = ");
     echo_d1(pct10(p.cyc)); SERIAL_ECHOLNPGM("% CPU");

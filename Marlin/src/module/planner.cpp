@@ -1701,11 +1701,9 @@ void Planner::quick_stop() {
   // Make sure to drop any attempt of queuing moves for 1 second
   cleaning_buffer_counter = TEMP_TIMER_FREQUENCY;
 
-  // Reenable Stepper ISR
-  if (was_enabled) stepper.wake_up();
-
-  // And stop the stepper ISR
+  // v3.2.23 (GPT review): flag the abort before the ISR runs again (was: wake_up, then quick_stop)
   stepper.quick_stop();
+  if (was_enabled) stepper.wake_up();
 }
 
 #if ENABLED(REALTIME_REPORTING_COMMANDS)

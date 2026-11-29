@@ -28,6 +28,7 @@ namespace qqs_perf {
 
   extern Acc isr, sla, plan, ik;
   extern volatile uint32_t blocks, low_blocks, empty_events;
+  extern volatile uint32_t sla_upd, sla_tail;   // v3.2.23: Smooth LA updates while printing / lookahead ran past the queue
   extern volatile bool printing, had_block;
 
   // DWT->CYCCNT, without pulling the CMSIS headers into every user
@@ -42,6 +43,8 @@ namespace qqs_perf {
     had_block = true;
     if (printing) { blocks++; if (planned < 3) low_blocks++; }
   }
+  // v3.2.23: the LA lookahead found the end of the queue before its horizon (counts as "no more extrusion")
+  inline void sla_update(const bool tail) { if (printing) { sla_upd++; if (tail) sla_tail++; } }
   inline void block_none() {
     if (had_block) { had_block = false; if (printing) empty_events++; }
   }

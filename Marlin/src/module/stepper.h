@@ -689,7 +689,8 @@ class Stepper {
       static void advance_isr();
       #if ENABLED(SMOOTH_LIN_ADVANCE)
         static uint32_t smooth_lin_adv_isr();
-        static bool smooth_lin_adv_lookahead(uint32_t stepper_ticks, int32_t &e_rate);
+        static bool sla_rate_in_block(const block_t *block, uint32_t &stepper_ticks, int32_t &e_rate);
+        static bool smooth_lin_adv_lookahead(uint32_t stepper_ticks, int32_t &e_rate, uint32_t second_ticks);
         static void set_la_interval(int32_t step_rate);
         static void smooth_lin_adv_reset();
         #if ENABLED(S_CURVE_ACCELERATION)

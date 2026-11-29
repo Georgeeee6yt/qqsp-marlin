@@ -1553,6 +1553,8 @@ void Stepper::isr() {
         QQS_PERF_START(perf_s0);
         smoothLinAdvISR = smooth_lin_adv_isr();
         QQS_PERF_END(sla, perf_s0);
+        // v3.2.23 (GPT review G03): apply the new interval in this pass, before the next deadline is chosen.
+        if (nextAdvanceISR > la_interval) nextAdvanceISR = la_interval;
       }
     #endif
 
@@ -2843,7 +2845,7 @@ uint32_t Stepper::block_phase_isr() {
     LIMIT(step_rate, -SLA_MAX_E_RATE, SLA_MAX_E_RATE);
     sla_last_rate = step_rate;
     if (step_rate == 0) {
-      la_interval = LA_ADV_NEVER;
+      la_interval = nextAdvanceISR = LA_ADV_NEVER; // v3.2.23 (G03): also cancel a pulse already scheduled
       return;
     }
     const bool reverse_e = step_rate < 0;
@@ -2875,58 +2877,93 @@ uint32_t Stepper::block_phase_isr() {
     }
   #endif
 
-  /**
-   * Planned E rate (steps/s, signed) at stepper_ticks from the start of the current block.
-   * Returns false if a block in the window is being recalculated (caller holds its last target).
-   */
-  bool Stepper::smooth_lin_adv_lookahead(uint32_t stepper_ticks, int32_t &e_rate) {
+  #if ENABLED(QQS_PERF)
+    static bool sla_hit_tail;   // set by smooth_lin_adv_lookahead when it runs past the queue
+  #endif
+
+  // v3.2.23 (GPT review G01): evaluate one block, or subtract its duration and move to the next.
+  // The caller handles sync / recalculating blocks.
+  bool Stepper::sla_rate_in_block(const block_t * const block, uint32_t &stepper_ticks, int32_t &e_rate) {
     e_rate = 0;
+    if (stepper_ticks <= block->acceleration_time) {
+      if (block->use_advance_lead) {
+        #if ENABLED(S_CURVE_ACCELERATION)
+          const uint32_t rate = sla_bezier(block->initial_rate, block->cruise_rate, block->acceleration_time_inverse, stepper_ticks, block->acceleration_time);
+        #else
+          uint32_t rate = STEP_MULTIPLY(stepper_ticks, block->acceleration_rate) + block->initial_rate;
+          NOMORE(rate, block->cruise_rate);
+        #endif
+        e_rate = MULT_Q(30, rate, block->e_step_ratio_q30);
+      }
+      return true;
+    }
+    stepper_ticks -= block->acceleration_time;
+
+    if (stepper_ticks <= block->cruise_time) {
+      if (block->use_advance_lead) e_rate = MULT_Q(30, block->cruise_rate, block->e_step_ratio_q30);
+      return true;
+    }
+    stepper_ticks -= block->cruise_time;
+
+    if (stepper_ticks <= block->deceleration_time) {
+      if (block->use_advance_lead) {
+        #if ENABLED(S_CURVE_ACCELERATION)
+          const uint32_t rate = sla_bezier(block->cruise_rate, block->final_rate, block->deceleration_time_inverse, stepper_ticks, block->deceleration_time);
+        #else
+          uint32_t rate = STEP_MULTIPLY(stepper_ticks, block->acceleration_rate);
+          if (rate < block->cruise_rate) {
+            rate = block->cruise_rate - rate;
+            NOLESS(rate, block->final_rate);
+          }
+          else
+            rate = block->final_rate;
+        #endif
+        e_rate = MULT_Q(30, rate, block->e_step_ratio_q30);
+      }
+      return true;
+    }
+    stepper_ticks -= block->deceleration_time;
+    return false;
+  }
+
+  // v3.2.23 (G01): the B and U horizons share one scan (was two lookahead calls). Return false if a traversed block
+  // is being recalculated, keeping the last target. Queue-tail zero is unchanged.
+  bool Stepper::smooth_lin_adv_lookahead(uint32_t stepper_ticks, int32_t &e_rate, uint32_t second_ticks) {
+    uint32_t near_ticks = _MIN(stepper_ticks, second_ticks), far_ticks = _MAX(stepper_ticks, second_ticks);
+    const bool same = near_ticks == far_ticks;
+    bool near_done = false;
+    int32_t near_rate = 0, far_rate = 0;
     const uint8_t nr_moves = planner.movesplanned();
     for (uint8_t i = 0; i < nr_moves; i++) {
       block_t * const block = planner.get_future_block(i);
       if (!block) return false;
       if (block->is_sync()) continue;
-
-      if (stepper_ticks <= block->acceleration_time) {
-        if (block->use_advance_lead) {
-          #if ENABLED(S_CURVE_ACCELERATION)
-            const uint32_t rate = sla_bezier(block->initial_rate, block->cruise_rate, block->acceleration_time_inverse, stepper_ticks, block->acceleration_time);
-          #else
-            uint32_t rate = STEP_MULTIPLY(stepper_ticks, block->acceleration_rate) + block->initial_rate;
-            NOMORE(rate, block->cruise_rate);
-          #endif
-          e_rate = MULT_Q(30, rate, block->e_step_ratio_q30);
+      // Skip complete blocks once for both horizons. Wide sum avoids wrap on long moves.
+      const uint64_t span = uint64_t(block->acceleration_time) + block->cruise_time + block->deceleration_time;
+      if (!near_done && near_ticks > span) {
+        near_ticks -= uint32_t(span);
+        far_ticks -= uint32_t(span);
+        continue;
+      }
+      if (!near_done) {
+        near_done = sla_rate_in_block(block, near_ticks, near_rate);
+        if (same) {
+          if (near_done) { e_rate = near_rate; return true; }
+          continue;
         }
+      }
+      if (far_ticks > span) {
+        far_ticks -= uint32_t(span);
+        continue;
+      }
+      if (sla_rate_in_block(block, far_ticks, far_rate)) {
+        e_rate = _MIN(near_rate, far_rate);
         return true;
       }
-      stepper_ticks -= block->acceleration_time;
-
-      if (stepper_ticks <= block->cruise_time) {
-        if (block->use_advance_lead) e_rate = MULT_Q(30, block->cruise_rate, block->e_step_ratio_q30);
-        return true;
-      }
-      stepper_ticks -= block->cruise_time;
-
-      if (stepper_ticks <= block->deceleration_time) {
-        if (block->use_advance_lead) {
-          #if ENABLED(S_CURVE_ACCELERATION)
-            const uint32_t rate = sla_bezier(block->cruise_rate, block->final_rate, block->deceleration_time_inverse, stepper_ticks, block->deceleration_time);
-          #else
-            uint32_t rate = STEP_MULTIPLY(stepper_ticks, block->acceleration_rate);
-            if (rate < block->cruise_rate) {
-              rate = block->cruise_rate - rate;
-              NOLESS(rate, block->final_rate);
-            }
-            else
-              rate = block->final_rate;
-          #endif
-          e_rate = MULT_Q(30, rate, block->e_step_ratio_q30);
-        }
-        return true;
-      }
-      stepper_ticks -= block->deceleration_time;
     }
-    return true;  // Past the end of the queue: no more planned extrusion
+    e_rate = near_done ? _MIN(near_rate, int32_t(0)) : 0;
+    TERN_(QQS_PERF, sla_hit_tail = true);   // v3.2.23: past the end of the queue (M2011 counts it)
+    return true;
   }
 
   uint32_t Stepper::smooth_lin_adv_isr() {
@@ -2934,14 +2971,10 @@ uint32_t Stepper::block_phase_isr() {
     int32_t target_adv_steps = sla_raw_target;    // Held if the lookahead window is being recalculated
     if (current_block) {
       int32_t e_rate;
-      bool ok = smooth_lin_adv_lookahead(advance_tau_ticks + curr_timer_tick, e_rate);
-      #if ENABLED(SMOOTH_LA_RELEASE_GAIN)
-        // [George] V5.2: look at the release horizon (U) and the build horizon (B) and take the
-        // lower rate: a coming slow-down is seen U ahead, a coming speed-up only B ahead.
-        int32_t e_rate_b;
-        if (ok && smooth_lin_adv_lookahead(build_tau_ticks + curr_timer_tick, e_rate_b)) NOMORE(e_rate, e_rate_b);
-        else ok = false;
-      #endif
+      TERN_(QQS_PERF, sla_hit_tail = false);
+      const bool ok = smooth_lin_adv_lookahead(advance_tau_ticks + curr_timer_tick, e_rate,
+        TERN(SMOOTH_LA_RELEASE_GAIN, build_tau_ticks, advance_tau_ticks) + curr_timer_tick);
+      TERN_(QQS_PERF, qqs_perf::sla_update(sla_hit_tail));
       if (ok) target_adv_steps = MULT_Q(27, e_rate, sla_k_q27);
     }
     else {
@@ -3003,19 +3036,22 @@ uint32_t Stepper::block_phase_isr() {
       LOOP_L_N(i, SMOOTH_LIN_ADV_EXP_ORDER) {
         // [George] V5.2: rising pressure smooths with B, falling with U
         const uint32_t a = TERN(SMOOTH_LA_RELEASE_GAIN, (p_q8 > sla_smoothed[i] ? build_alpha_q30 : advance_alpha_q30), advance_alpha_q30);
-        sla_smoothed[i] += MULT_Q(30, p_q8 - sla_smoothed[i], a);
+        const int32_t delta = MULT_Q(30, int64_t(p_q8) - sla_smoothed[i], a);
+        sla_smoothed[i] += delta;
         p_q8 = sla_smoothed[i];
       }
-      const int32_t pressure_rate = ((p_q8 - sla_last_target) * int32_t(SMOOTH_LIN_ADV_HZ) + int32_t(_BV(frac_bits - 1))) >> frac_bits;
+      // v3.2.23 (GPT review G02): widen BEFORE subtract/multiply (K up to 10 with B=U=0 overflowed int32).
+      const int64_t pressure_rate = ((int64_t(p_q8) - sla_last_target) * int32_t(SMOOTH_LIN_ADV_HZ) + int32_t(_BV(frac_bits - 1))) >> frac_bits;
       sla_last_target = p_q8;   // In this mode: last smoothed pressure (Q8)
 
-      const int32_t err_q8 = (sla_nominal_pos - sla_emitted_pos) * int32_t(_BV(frac_bits)) + p_q8;
+      const int64_t err_q8 = (int64_t(sla_nominal_pos) - sla_emitted_pos) * int32_t(_BV(frac_bits)) + p_q8;
       constexpr int32_t one_step = _BV(frac_bits), corr_div = int32_t(_BV(frac_bits)) * (SMOOTH_LA_CORRECTION_MS);
-      int32_t correction = 0;   // steps/s, applied only beyond a 1-step dead band (no hunting at rest)
-      if (err_q8 > one_step)       correction =  int32_t((int64_t(err_q8 - one_step) * 1000) / corr_div);
-      else if (err_q8 < -one_step) correction = -int32_t((int64_t(-err_q8 - one_step) * 1000) / corr_div);
+      int64_t correction = 0;   // steps/s, applied only beyond a 1-step dead band (no hunting at rest)
+      if (err_q8 > one_step)       correction =  ((err_q8 - one_step) * 1000) / corr_div;
+      else if (err_q8 < -one_step) correction = -(((-err_q8 - one_step) * 1000) / corr_div);
 
-      int32_t total_rate = planned_step_rate + pressure_rate + correction;
+      const int64_t wide_rate = int64_t(planned_step_rate) + pressure_rate + correction;
+      int32_t total_rate = int32_t(constrain(wide_rate, -int64_t(SLA_MAX_E_RATE), int64_t(SLA_MAX_E_RATE)));
       #if ENABLED(SMOOTH_LA_RELEASE_GAIN)
         // [George] V5.4: limit the E acceleration of the whole LA path (M900 A). Position
         // tracking makes up any shortfall afterwards, so total E stays exact.
