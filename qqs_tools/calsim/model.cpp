@@ -23,7 +23,7 @@ struct { struct { float z; } offset; } probe = { { -17.2f } };
 #define HAS_BED_PROBE 1
 #define TERN0(a, b) (b)
 namespace qqs {
-  struct CalResult { float H, adj[3], R, ang[3]; float resid[CAL_MAX_PTS]; float resid_max; } cal_res;
+  struct CalResult { float H, adj[3], R, ang[3]; float resid[CAL_MAX_PTS]; float resid_max; uint8_t idx[CAL_MAX_PTS], n; } cal_res;
 #include "pts.inc"
 #include "solver_body.inc"
 }

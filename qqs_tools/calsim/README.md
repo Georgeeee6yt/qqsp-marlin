@@ -23,3 +23,10 @@ Result: 0..1.5 deg on any tower solved in one round (13 and 19 points), 300 rand
 paper noise +-0.03 with 0.3 deg: 13 points flat 0.039 / XY 0.044, 19 points flat 0.029 / XY 0.034 (median).
 sim.cpp / sim2.cpp / sim3.cpp / sweep.cpp are the earlier research against the v3.2.26 solver (old API; they no
 longer build against the new solver_body.inc).
+
+v3.2.28 (bed-shape mesh from the leftover): `mesh2.cpp` compares IDW p2 / p4, thin-plate spline (exact / smoothed)
+and the firmware's float TPS (tps_fit / tps_at, in solver_body.inc) on warped beds. Shapes that look like H/R/tower
+errors (bowl, twist) are absorbed by the 6 values; an edge that lifts more on one side is not. The mesh helps
+partly: edge lifted 0.4 (front more) 0.170 -> 0.094 mm, rim curl 0.2 0.145 -> 0.110 (13 points, no noise); on a flat
+bed it only adds the paper noise (0.041 -> 0.053), hence the firmware builds it only when the leftover > 0.05.
+13-19 hand points cannot describe a rim fully; a probe mesh (G29, 81 points) will do better.

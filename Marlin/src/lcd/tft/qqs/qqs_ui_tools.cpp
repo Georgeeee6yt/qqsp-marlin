@@ -356,6 +356,15 @@ namespace qqs {
 
   static uint8_t cal_pt() { return cal_order(cal_n)[cal_idx]; }
 
+  // v3.2.28: the new values hardly differ from the ones this round was measured with: more rounds won't change
+  // anything, what is left is the bed's shape (saved as a mesh)
+  static bool cal_settled() {
+    if (!cal_ok) return false;
+    bool ok = ABS(cal_res.H - delta_height) < 0.02f && ABS(cal_res.R - delta_radius) < 0.05f;
+    LOOP_ABC(i) ok = ok && ABS(cal_res.adj[i] - delta_endstop_adj[i]) < 0.02f && ABS(cal_res.ang[i] - delta_tower_angle_trim[i]) < 0.03f;
+    return ok;
+  }
+
   static float cal_worst() {         // largest |z| among this round's points
     float w = 0;
     for (uint8_t k = 0; k < cal_n; k++) NOLESS(w, ABS(cal_z[cal_order(cal_n)[k]]));
@@ -566,15 +575,15 @@ namespace qqs {
   }
   static void cal_save() {
     if (!cal_ok) return;
-    if (cal_worst() > 0.03f) {
+    if (cal_worst() > 0.03f && !cal_settled()) {
       if (cal_fail < 5) return;
       // After 5 failed rounds: allowed, but only with a second tap within 3 s
       if (!cal_confirm_ms || ELAPSED(millis(), cal_confirm_ms + 3000)) { cal_confirm_ms = millis(); ui.set_status("3 秒內再按一次就強制存檔"); redraw(); return; }
     }
-    char h[32], cmd[64];
-    sprintf_P(cmd, PSTR("M2006 A\nM2006 S0\nM500\n%s"), cal_heat_back(h));
+    char h[32], cmd[80];
+    sprintf_P(cmd, PSTR("M2006 A\nM2006 M\nM2006 S0\nM500\n%s"), cal_heat_back(h));   // M: mesh from the leftover
     if (!run(cmd)) return;
-    ui.set_status("校準值已套用並存檔");
+    ui.set_status(cal_res.resid_max > 0.05f ? "已存檔，同時做好網格" : "校準值已套用並存檔");
     ui.return_to_status();
   }
 
@@ -600,12 +609,16 @@ namespace qqs {
       static const float tx[3] = { -0.866f, 0.866f, 0 }, ty[3] = { -0.5f, -0.5f, 1 };
       LOOP_ABC(t) text(cx + int16_t(tx[t] * 62) - 3, cy - int16_t(ty[t] * 62) - 8, F_S, C_DIM, C_BG, tn[t]);
       const uint8_t *ord = cal_order(cal_n);
+      // green within 0.03; red-orange = the bed is high there (+), blue = low (-); bigger square above 0.06
       for (uint8_t k = 0; k < cal_n; k++) {
         const uint8_t i = ord[k];
-        const float e = ABS(cal_z[i]);
-        const uint16_t c = e <= 0.03f ? C_OK : (e <= 0.06f ? C_WARN : C_STOP);
-        fill(cx + int16_t(cal_pts[i][0] * sc) - 3, cy - int16_t(cal_pts[i][1] * sc) - 3, 7, 7, c);
+        const float z = cal_z[i], e = ABS(z);
+        const uint16_t c = e <= 0.03f ? C_OK : (z > 0 ? C_HOT : C_COLD);
+        const int16_t d = e > 0.06f ? 9 : 7;
+        fill(cx + int16_t(cal_pts[i][0] * sc) - d / 2, cy - int16_t(cal_pts[i][1] * sc) - d / 2, d, d, c);
       }
+      fill(14, 128, 7, 7, C_HOT);  text(24, 123, F_S, C_MUTED, C_BG, "高");
+      fill(54, 128, 7, 7, C_COLD); text(64, 123, F_S, C_MUTED, C_BG, "低");
     }
 
     int16_t y = 2;
@@ -628,19 +641,25 @@ namespace qqs {
       text(X0, y, F_S, C_TEXT, C_BG, v); y += 17;
       sprintf_P(v, PSTR("角度 X%s Y%s Z%s"), s2(a, cal_res.ang[0]), s2(b, cal_res.ang[1]), s2(d, cal_res.ang[2]));
       text(X0, y, F_S, C_TEXT, C_BG, v); y += 17;
-      if (cal_fail >= 5) text(X0, y, F_S, C_WARN, C_BG, "連續 5 輪過不了：先做一致性測試");
-      else {
-        sprintf_P(v, PSTR("剩餘誤差 %s"), f3(a, cal_res.resid_max));
-        text(X0, y, F_S, cal_res.resid_max > 0.05f ? C_WARN : C_MUTED, C_BG, v);
-        if (cal_res.resid_max > 0.05f) text(X0, y + 17, F_S, C_WARN, C_BG, "可能是熱床不平或量測有誤");
+      sprintf_P(v, PSTR("剩餘誤差 %s"), f3(a, cal_res.resid_max));
+      text(X0, y, F_S, cal_res.resid_max > 0.05f ? C_WARN : C_MUTED, C_BG, v);
+      y += 17;
+      if (!pass && cal_settled()) {
+        if (cal_res.resid_max > 0.05f) {
+          text(X0, y, F_S, C_OK, C_BG, "參數已穩定，剩下是熱床不平：");
+          text(X0, y + 17, F_S, C_OK, C_BG, "存檔時同時做成網格");
+        }
+        else text(X0, y, F_S, C_OK, C_BG, "參數已穩定，可以存檔");
       }
+      else if (cal_fail >= 5) text(X0, y, F_S, C_WARN, C_BG, "連續 5 輪過不了：先做一致性測試");
+      else if (cal_res.resid_max > 0.05f) text(X0, y, F_S, C_WARN, C_BG, "再量一輪，看參數穩不穩");
     }
 
     Btn ab; ab.icon = &qqs_i18_x; ab.label = "放棄"; button(4, 180, 84, 56, ab, cal_abandon);
     Btn ag; ag.label = "套用"; ag.sub = "再量一輪"; ag.enabled = cal_ok; button(92, 180, 108, 56, ag, cal_again);
-    Btn sv; sv.icon = &qqs_i18_device_floppy; sv.label = (!pass && cal_fail >= 5) ? "強制存檔" : "套用並存檔";
-    sv.enabled = cal_ok && (pass || cal_fail >= 5);
-    if (sv.enabled) { sv.fg = pass ? C_OK : C_STOP; sv.border = sv.fg; }
+    Btn sv; sv.icon = &qqs_i18_device_floppy; sv.label = (!pass && !cal_settled() && cal_fail >= 5) ? "強制存檔" : "套用並存檔";
+    sv.enabled = cal_ok && (pass || cal_settled() || cal_fail >= 5);
+    if (sv.enabled) { sv.fg = (pass || cal_settled()) ? C_OK : C_STOP; sv.border = sv.fg; }
     button(204, 180, 112, 56, sv, cal_save);
   }
 

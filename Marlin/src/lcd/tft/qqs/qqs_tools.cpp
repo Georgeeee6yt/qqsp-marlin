@@ -132,6 +132,38 @@ namespace qqs {
     return fk_z(cnew, p);
   }
 
+  // Thin-plate spline through n scattered values (v3.2.28, bed-shape mesh). Coordinates in units of 100 mm keep
+  // the float system well scaled. w: n + 3 weights (n kernels, then 1, x, y). Simulator: best of IDW p2 / p4 / TPS.
+  static float tps_u(const float r2) { return r2 > 1e-8f ? 0.5f * r2 * logf(r2) : 0; }
+  bool tps_fit(const float *px, const float *py, const float *v, const uint8_t n, float *w) {
+    const uint8_t N = n + 3;
+    float A[CAL_MAX_PTS + 3][CAL_MAX_PTS + 4];
+    LOOP_L_N(i, N) LOOP_L_N(j, N + 1) A[i][j] = 0;
+    LOOP_L_N(i, n) {
+      LOOP_L_N(j, n) A[i][j] = tps_u(sq((px[i] - px[j]) * 0.01f) + sq((py[i] - py[j]) * 0.01f));
+      A[i][n] = 1; A[i][n + 1] = px[i] * 0.01f; A[i][n + 2] = py[i] * 0.01f;
+      A[n][i] = 1; A[n + 1][i] = px[i] * 0.01f; A[n + 2][i] = py[i] * 0.01f;
+      A[i][N] = v[i];
+    }
+    LOOP_L_N(c, N) {
+      uint8_t piv = c;
+      for (uint8_t q = c + 1; q < N; q++) if (ABS(A[q][c]) > ABS(A[piv][c])) piv = q;
+      if (ABS(A[piv][c]) < 1e-9f) return false;
+      if (piv != c) LOOP_L_N(k, N + 1) { const float t = A[c][k]; A[c][k] = A[piv][k]; A[piv][k] = t; }
+      LOOP_L_N(q, N) if (q != c) {
+        const float f = A[q][c] / A[c][c];
+        LOOP_L_N(k, N + 1) A[q][k] -= f * A[c][k];
+      }
+    }
+    LOOP_L_N(i, N) w[i] = A[i][N] / A[i][i];
+    return true;
+  }
+  float tps_at(const float *px, const float *py, const float *w, const uint8_t n, const float x, const float y) {
+    float s = w[n] + w[n + 1] * x * 0.01f + w[n + 2] * y * 0.01f;
+    LOOP_L_N(k, n) s += w[k] * tps_u(sq((x - px[k]) * 0.01f) + sq((y - py[k]) * 0.01f));
+    return s;
+  }
+
   static float probe_z() { return TERN0(HAS_BED_PROBE, probe.offset.z); }
 
   bool cal_solve(const float z[], const uint8_t idx[], const uint8_t n) {
@@ -182,7 +214,8 @@ namespace qqs {
 
     eval(p, r);
     cal_res.resid_max = 0;
-    LOOP_L_N(k, n) { cal_res.resid[k] = r[k]; NOLESS(cal_res.resid_max, float(ABS(r[k]))); }
+    LOOP_L_N(k, n) { cal_res.resid[k] = r[k]; cal_res.idx[k] = idx[k]; NOLESS(cal_res.resid_max, float(ABS(r[k]))); }
+    cal_res.n = n;
 
     // Normalise: highest adjustment = 0 (moving all three by k is the same as moving H by k)
     const double k = _MAX(p.adj[0], _MAX(p.adj[1], p.adj[2]));
@@ -260,13 +293,44 @@ void qqs_M2005() {
 // M2006: manual calibration moves
 // ===========================================================================
 
+// v3.2.28: the paper test runs with bed leveling off (a mesh would shift every point); on the way out leveling goes
+// back to how it was, or on, if M2006 M has just made a mesh.
+static bool cal_lev_was = false;
+
 static void cal_frame(const bool enter) {
   if (enter == cal_active) return;
+  #if HAS_LEVELING
+    if (enter) { cal_lev_was = planner.leveling_active; set_bed_leveling_enabled(false); }
+  #endif
   delta_height += enter ? qqs_settings.layer_offset : -qqs_settings.layer_offset;
   recalc_delta_settings();
   cal_active = enter;
   TERN_(HAS_SOFTWARE_ENDSTOPS, soft_endstop._loose = enter);   // the paper test may go below Z0 (down to -2)
+  #if HAS_LEVELING
+    if (!enter) set_bed_leveling_enabled(cal_lev_was);   // G28 after this keeps it (RESTORE_LEVELING_AFTER_G28)
+  #endif
 }
+
+#if ENABLED(AUTO_BED_LEVELING_BILINEAR)
+// M2006 M (v3.2.28): what the geometry cannot explain is the bed's own shape. Turn the last solve's leftover at each
+// measured point (bed height there, with the new values) into the bilinear mesh, inverse-distance weighted, and use
+// it. Leftover <= 0.03 mm: no shape worth correcting, and an older mesh no longer matches the new geometry: clear it.
+static void cal_make_mesh() {
+  // Leftover within the paper test's own noise (simulator: +-0.03 per touch gives ~0.03): a mesh would only add
+  // that noise, and an older mesh no longer matches the new geometry: clear it.
+  if (cal_res.n < 4 || cal_res.resid_max <= 0.05f) { bedlevel.reset(); cal_lev_was = false; return; }
+  float px[CAL_MAX_PTS], py[CAL_MAX_PTS], v[CAL_MAX_PTS], w[CAL_MAX_PTS + 3];
+  LOOP_L_N(k, cal_res.n) { px[k] = cal_pts[cal_res.idx[k]][0]; py[k] = cal_pts[cal_res.idx[k]][1]; v[k] = cal_res.resid[k]; }
+  if (!tps_fit(px, py, v, cal_res.n, w)) { bedlevel.reset(); cal_lev_was = false; return; }
+  constexpr float lim = DELTA_PRINTABLE_RADIUS - (PROBING_MARGIN);   // same span as G29 on this delta
+  const xy_pos_t spacing = { 2 * lim / (GRID_MAX_POINTS_X - 1), 2 * lim / (GRID_MAX_POINTS_Y - 1) }, start = { -lim, -lim };
+  bedlevel.set_grid(spacing, start);
+  LOOP_L_N(gx, GRID_MAX_POINTS_X) LOOP_L_N(gy, GRID_MAX_POINTS_Y)
+    bedlevel.z_values[gx][gy] = tps_at(px, py, w, cal_res.n, start.x + gx * spacing.x, start.y + gy * spacing.y);
+  bedlevel.refresh_bed_level();
+  cal_lev_was = true;                            // cal_frame(false) turns it on
+}
+#endif
 
 // Travel at Z5 (coming down from the top after G28 at the centre first: the towers' points
 // aren't reachable up there), then down to z.
@@ -284,6 +348,11 @@ void qqs_M2006() {
   if (parser.seen('S')) {                       // enter / leave
     cal_frame(parser.value_bool());
     gcode.process_subcommands_now(F("G28"));
+    return;
+  }
+
+  if (parser.seen_test('M')) {                  // bed-shape mesh from the last solve (before M2006 S0)
+    TERN_(AUTO_BED_LEVELING_BILINEAR, cal_make_mesh());
     return;
   }
 

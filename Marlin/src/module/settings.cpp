@@ -46,6 +46,10 @@
 
 #include "settings.h"
 
+#if ENABLED(QQS_UI)
+  bool qqs_leveling_at_boot;   // v3.2.28: M500 kept bilinear leveling on
+#endif
+
 #include "endstops.h"
 #include "planner.h"
 #include "stepper.h"
@@ -996,7 +1000,8 @@ void MarlinSettings::postprocess() {
     //
     {
       _FIELD_TEST(planner_leveling_active);
-      const bool ubl_active = TERN(AUTO_BED_LEVELING_UBL, planner.leveling_active, false);
+      // QQS (v3.2.28): bilinear leveling on/off kept here too (the slot exists for UBL; same size, no layout change)
+      const bool ubl_active = TERN(AUTO_BED_LEVELING_UBL, planner.leveling_active, TERN(QQS_UI, TERN0(HAS_LEVELING, planner.leveling_active), false));
       const int8_t storage_slot = TERN(AUTO_BED_LEVELING_UBL, bedlevel.storage_slot, -1);
       EEPROM_WRITE(ubl_active);
       EEPROM_WRITE(storage_slot);
@@ -1999,6 +2004,9 @@ void MarlinSettings::postprocess() {
         #endif
         EEPROM_READ(planner_leveling_active);
         EEPROM_READ(ubl_storage_slot);
+        #if ENABLED(QQS_UI) && DISABLED(AUTO_BED_LEVELING_UBL)
+          if (!validating) qqs_leveling_at_boot = planner_leveling_active;   // applied once by the UI (qqs::sys_poll)
+        #endif
       }
 
       //

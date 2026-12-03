@@ -18,6 +18,7 @@
 #include "../touch.h"
 #include "../../../module/temperature.h"
 #include "../../../module/settings.h"
+#include "../../../feature/bedlevel/bedlevel.h"
 #include "../../../gcode/queue.h"
 #include "../../../module/printcounter.h"
 #if ENABLED(MKS_WIFI)
@@ -42,6 +43,9 @@ extern bool wait_for_user;
 #endif
 
 uint16_t qqs_tftq_wraps, qqs_tft_unstuck;
+#if ENABLED(QQS_UI)
+  extern bool qqs_leveling_at_boot;   // module/settings.cpp (v3.2.28)
+#endif
 
 namespace qqs {
 
@@ -264,6 +268,13 @@ namespace qqs {
   }
 
   void sys_poll() {
+    #if HAS_LEVELING && DISABLED(AUTO_BED_LEVELING_UBL)
+      static bool lev_done = false;       // v3.2.28: leveling back on after power-up if M500 saved it on
+      if (!lev_done) {
+        lev_done = true;
+        if (qqs_leveling_at_boot && leveling_is_valid() && !planner.leveling_active) set_bed_leveling_enabled(true);
+      }
+    #endif
     if (!wait_for_user || in_pause_screen() || ui.currentScreen == wait_screen) return;
     #if ENABLED(TOUCH_SCREEN_CALIBRATION)
       if (ui.currentScreen == MarlinUI::touch_calibration_screen || ui.currentScreen == touch_screen_calibration) return;

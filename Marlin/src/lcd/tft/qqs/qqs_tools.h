@@ -53,6 +53,7 @@ namespace qqs {
     float H, adj[3], R, ang[3];   // new M665 H / M666 XYZ / M665 R / M665 XYZ tower angle trim (H in the calibration frame)
     float resid[CAL_MAX_PTS];     // predicted error at each measured point (same order as z[]) with the new values
     float resid_max;
+    uint8_t idx[CAL_MAX_PTS], n;  // which points those were (cal_pts index), for the bed-shape mesh (M2006 M)
   };
   extern CalResult cal_res;
   extern bool cal_active;         // M2006 S1 took the layer offset out of H

@@ -47,6 +47,38 @@
     return fk_z(cnew, p);
   }
 
+  // Thin-plate spline through n scattered values (v3.2.28, bed-shape mesh). Coordinates in units of 100 mm keep
+  // the float system well scaled. w: n + 3 weights (n kernels, then 1, x, y). Simulator: best of IDW p2 / p4 / TPS.
+  static float tps_u(const float r2) { return r2 > 1e-8f ? 0.5f * r2 * logf(r2) : 0; }
+  bool tps_fit(const float *px, const float *py, const float *v, const uint8_t n, float *w) {
+    const uint8_t N = n + 3;
+    float A[CAL_MAX_PTS + 3][CAL_MAX_PTS + 4];
+    LOOP_L_N(i, N) LOOP_L_N(j, N + 1) A[i][j] = 0;
+    LOOP_L_N(i, n) {
+      LOOP_L_N(j, n) A[i][j] = tps_u(sq((px[i] - px[j]) * 0.01f) + sq((py[i] - py[j]) * 0.01f));
+      A[i][n] = 1; A[i][n + 1] = px[i] * 0.01f; A[i][n + 2] = py[i] * 0.01f;
+      A[n][i] = 1; A[n + 1][i] = px[i] * 0.01f; A[n + 2][i] = py[i] * 0.01f;
+      A[i][N] = v[i];
+    }
+    LOOP_L_N(c, N) {
+      uint8_t piv = c;
+      for (uint8_t q = c + 1; q < N; q++) if (ABS(A[q][c]) > ABS(A[piv][c])) piv = q;
+      if (ABS(A[piv][c]) < 1e-9f) return false;
+      if (piv != c) LOOP_L_N(k, N + 1) { const float t = A[c][k]; A[c][k] = A[piv][k]; A[piv][k] = t; }
+      LOOP_L_N(q, N) if (q != c) {
+        const float f = A[q][c] / A[c][c];
+        LOOP_L_N(k, N + 1) A[q][k] -= f * A[c][k];
+      }
+    }
+    LOOP_L_N(i, N) w[i] = A[i][N] / A[i][i];
+    return true;
+  }
+  float tps_at(const float *px, const float *py, const float *w, const uint8_t n, const float x, const float y) {
+    float s = w[n] + w[n + 1] * x * 0.01f + w[n + 2] * y * 0.01f;
+    LOOP_L_N(k, n) s += w[k] * tps_u(sq((x - px[k]) * 0.01f) + sq((y - py[k]) * 0.01f));
+    return s;
+  }
+
   static float probe_z() { return TERN0(HAS_BED_PROBE, probe.offset.z); }
 
   bool cal_solve(const float z[], const uint8_t idx[], const uint8_t n) {
@@ -97,7 +129,8 @@
 
     eval(p, r);
     cal_res.resid_max = 0;
-    LOOP_L_N(k, n) { cal_res.resid[k] = r[k]; NOLESS(cal_res.resid_max, float(ABS(r[k]))); }
+    LOOP_L_N(k, n) { cal_res.resid[k] = r[k]; cal_res.idx[k] = idx[k]; NOLESS(cal_res.resid_max, float(ABS(r[k]))); }
+    cal_res.n = n;
 
     // Normalise: highest adjustment = 0 (moving all three by k is the same as moving H by k)
     const double k = _MAX(p.adj[0], _MAX(p.adj[1], p.adj[2]));
