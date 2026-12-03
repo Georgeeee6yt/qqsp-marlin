@@ -4,6 +4,7 @@
 
 | 版本 | commit | 說明 |
 |---|---|---|
+| v3.2.26 | [`1efa2f9`](https://github.com/Georgeeee6yt/qqsp-marlin/commit/1efa2f90a7097fc6e9552e448efd24e823bba871) | v3.2.26: screen DMA watchdog only aborts a transfer that makes no progress, and only while the module flasher runs (v3.2.25 broke the home screen) |
 | v3.2.25 | [`44b1184`](https://github.com/Georgeeee6yt/qqsp-marlin/commit/44b118408811f759c7db7694ce01bb8f4323ed9e) | v3.2.25: homing touches each switch three times and uses the median; flasher screen draws only on an empty TFT queue and a stuck screen DMA is aborted; ESP stub built in; status bar shows the IP again after a module flash |
 | v3.2.24 | [`a9f6a02`](https://github.com/Georgeeee6yt/qqsp-marlin/commit/a9f6a02a1e768df972d4afc7169b8185b2181fe0) | v3.2.24: Wi-Fi module flasher records where a write spends its time (59% stall hunt); FAT file times from the module's NTP clock (M2016) |
 | v3.2.23 | [`eefa933`](https://github.com/Georgeeee6yt/qqsp-marlin/commit/eefa9335f5254e2f0919d3b40458ca7ebcf150f1) | v3.2.23: Smooth LA fixes from GPT's review (G01-G03, quick_stop order); M2011 lookahead-tail counter |
