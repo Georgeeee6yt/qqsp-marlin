@@ -244,15 +244,23 @@ namespace qqs {
   }
 
   // From tft_idle: Marlin is waiting for a click and no screen of ours asks for it -> show one
-  // A screen DMA transfer takes a few ms (a full 320x240 fill is under 20 ms). One still "busy" after 200 ms
-  // will never finish: TFT_Queue::async() would wait on it forever and the screen would freeze (seen during
-  // long Wi-Fi module flashes, 2026-11-29). Abort it and count it; the next redraw repaints.
+  // A screen DMA transfer takes a few ms (a full 320x240 fill is under 20 ms). One that makes NO progress for
+  // 200 ms will never finish: TFT_Queue::async() would wait on it forever and the screen would freeze (seen
+  // during long Wi-Fi module flashes, 2026-11-29). Abort it and count it; the next redraw repaints.
+  // v3.2.26: "no progress" = same memory address and same remaining count. v3.2.25 only looked at "busy", but
+  // while the screen animates, transfers run back to back and the channel is busy at every look: it aborted
+  // transfers that were fine (broken home screen).
   void tft_unstick() {
-    static millis_t busy_since = 0;
-    if (!tft.is_busy()) { busy_since = 0; return; }
-    const millis_t now = millis();
-    if (!busy_since) { busy_since = now | 1; return; }
-    if (now - busy_since > 200) { tft.abort(); busy_since = 0; if (qqs_tft_unstuck < 0xFFFF) qqs_tft_unstuck++; }
+    #if defined(__STM32F1__) && defined(FSMC_DMA_DEV)
+      static millis_t since = 0;
+      static uint32_t cnt0, mar0;
+      if (!tft.is_busy()) { since = 0; return; }
+      const dma_channel_reg_map *r = dma_channel_regs(FSMC_DMA_DEV, FSMC_DMA_CHANNEL);
+      const uint32_t cnt = r->CNDTR, mar = r->CMAR;
+      const millis_t now = millis();
+      if (!since || cnt != cnt0 || mar != mar0) { since = now | 1; cnt0 = cnt; mar0 = mar; return; }
+      if (now - since > 200) { tft.abort(); since = 0; if (qqs_tft_unstuck < 0xFFFF) qqs_tft_unstuck++; }
+    #endif
   }
 
   void sys_poll() {

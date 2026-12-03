@@ -75,7 +75,9 @@ void MarlinUI::tft_idle() {
     espf_poll();                       // ESP8266 flasher state machine (does nothing when idle)
   #endif
 
-  TERN_(QQS_UI, qqs::tft_unstick());
+  #if ENABLED(QQS_UI) && defined(MKS_WIFI)
+    if (espf.running) qqs::tft_unstick();   // only where the freeze was seen (module flashing), v3.2.26
+  #endif
   tft.queue.async();
 
   TERN_(TOUCH_SCREEN, if (tft.queue.is_empty()) touch.idle()); // Touch driver is not DMA-aware, so only check for touch controls after screen drawing is completed
