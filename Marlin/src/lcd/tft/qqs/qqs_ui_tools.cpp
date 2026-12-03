@@ -335,17 +335,32 @@ namespace qqs {
   // Manual delta calibration
   // =========================================================================
 
-  static const uint8_t cal_order4[4] = { 0, 1, 2, 3 };
-  static const uint8_t cal_order7[7] = { 0, 1, 4, 2, 5, 3, 6 };
-  static const char * const cal_name[CAL_MAX_PTS] = { "中心", "X 塔", "Y 塔", "Z 塔", "X–Y 之間", "Y–Z 之間", "Z–X 之間" };
+  // v3.2.27: 13 points (centre, 6 on r120 at the towers and between them, 6 on r60) or 19 (all 12 on r120).
+  // Measured round the edge, then round the inside (cal_pts in qqs_tools.cpp).
+  static const uint8_t cal_order13[13] = { 0, 1, 3, 5, 7, 9, 11, 15, 16, 17, 18, 13, 14 };
+  static const uint8_t cal_order19[19] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 15, 16, 17, 18, 13, 14 };
+  static const uint8_t *cal_order(const uint8_t n) { return n == 19 ? cal_order19 : cal_order13; }
+  // "中心", "邊 3", "內 2" (edge points numbered 1-12 from the X tower, inner 1-6)
+  static char *cal_name(char *o, const uint8_t i) {
+    if (!i) strcpy(o, "中心");
+    else if (i <= 12) sprintf_P(o, PSTR("邊 %u"), i);       // drawn with F_S
+    else sprintf_P(o, PSTR("內 %u"), i - 12);               // drawn with F_S
+    return o;
+  }
 
-  static uint8_t cal_n = 4, cal_idx = 0, cal_round = 0, cal_fail = 0;
+  static uint8_t cal_n = 13, cal_idx = 0, cal_round = 0, cal_fail = 0;
   static float cal_z[CAL_MAX_PTS], cal_cur = 1.5f, cal_prev = NAN;
   static bool cal_ok = false;
   static millis_t cal_hot_ms = 0, cal_confirm_ms = 0;
-  static float cal_orig_H, cal_orig_adj[3], cal_orig_R;   // to undo "apply and measure again"
+  static float cal_orig_H, cal_orig_adj[3], cal_orig_R, cal_orig_ang[3];   // to undo "apply and measure again"
 
-  static uint8_t cal_pt() { return (cal_n == 7 ? cal_order7 : cal_order4)[cal_idx]; }
+  static uint8_t cal_pt() { return cal_order(cal_n)[cal_idx]; }
+
+  static float cal_worst() {         // largest |z| among this round's points
+    float w = 0;
+    for (uint8_t k = 0; k < cal_n; k++) NOLESS(w, ABS(cal_z[cal_order(cal_n)[k]]));
+    return w;
+  }
 
   static void cal_prep_screen();
   static void cal_point_screen();
@@ -364,7 +379,7 @@ namespace qqs {
   // Leave the wizard: restore the starting values (and the heaters).
   static void cal_leave() {
     cal_res.H = cal_orig_H; cal_res.R = cal_orig_R;
-    LOOP_ABC(i) cal_res.adj[i] = cal_orig_adj[i];
+    LOOP_ABC(i) { cal_res.adj[i] = cal_orig_adj[i]; cal_res.ang[i] = cal_orig_ang[i]; }
     char h[32], cmd[64];
     sprintf_P(cmd, cal_active ? PSTR("M2006 A\nM2006 S0\n%s") : PSTR("M2006 S0\n%s"), cal_heat_back(h));
     if (!run(cmd)) return;
@@ -379,8 +394,8 @@ namespace qqs {
 
   // ---- Prep ----
 
-  static void cal_mode4() { cal_n = 4; redraw(); }
-  static void cal_mode7() { cal_n = 7; redraw(); }
+  static void cal_mode13() { cal_n = 13; redraw(); }
+  static void cal_mode19() { cal_n = 19; redraw(); }
 
   static bool cal_hot() {
     return thermalManager.degTargetHotend(0) >= 140 && thermalManager.degTargetBed() >= 70
@@ -395,7 +410,7 @@ namespace qqs {
   static void cal_start() {
     if (job_active() || !cal_hot() || cal_soak_left()) return;
     cal_orig_H = delta_height + qqs_settings.layer_offset;   // in the calibration frame
-    LOOP_ABC(i) cal_orig_adj[i] = delta_endstop_adj[i];
+    LOOP_ABC(i) { cal_orig_adj[i] = delta_endstop_adj[i]; cal_orig_ang[i] = delta_tower_angle_trim[i]; }
     cal_orig_R = delta_radius;
     cal_round = 1; cal_fail = 0; cal_idx = 0; cal_prev = NAN;
     char cmd[48];
@@ -426,10 +441,10 @@ namespace qqs {
     else strcpy(v, "到溫了，可以開始");
     text(10, 68, F_M, hot && !soak ? C_OK : C_WARN, C_BG, v);
 
-    Btn m4; m4.label = "4 點"; m4.sub = "中心＋三塔"; if (cal_n == 4) { m4.fg = C_ACCENT; m4.border = C_ACCENT; }
-    button(4, 136, 154, 44, m4, cal_mode4);
-    Btn m7; m7.label = "7 點"; m7.sub = "再加三塔之間"; if (cal_n == 7) { m7.fg = C_ACCENT; m7.border = C_ACCENT; }
-    button(162, 136, 154, 44, m7, cal_mode7);
+    Btn m4; m4.label = "13 點"; m4.sub = "建議"; if (cal_n == 13) { m4.fg = C_ACCENT; m4.border = C_ACCENT; }
+    button(4, 136, 154, 44, m4, cal_mode13);
+    Btn m7; m7.label = "19 點"; m7.sub = "更準，較慢"; if (cal_n == 19) { m7.fg = C_ACCENT; m7.border = C_ACCENT; }
+    button(162, 136, 154, 44, m7, cal_mode19);
     Btn s; s.icon = &qqs_i18_player_play; s.label = "開始"; s.fg = C_ACCENT; s.border = C_ACCENT; s.enabled = hot && !soak && !job_active();
     button(4, 186, 312, 50, s, cal_start);
   }
@@ -486,11 +501,10 @@ namespace qqs {
     // All points measured
     cal_idx = cal_n - 1;
     float zz[CAL_MAX_PTS];
-    for (uint8_t i = 0; i < cal_n; i++) zz[i] = cal_z[i];
-    cal_ok = cal_solve(zz, cal_n);
-    float worst = 0;
-    for (uint8_t i = 0; i < cal_n; i++) NOLESS(worst, ABS(cal_z[i]));
-    if (worst > 0.03f) cal_fail++; else cal_fail = 0;
+    const uint8_t *ord = cal_order(cal_n);
+    for (uint8_t k = 0; k < cal_n; k++) zz[k] = cal_z[ord[k]];
+    cal_ok = cal_solve(zz, ord, cal_n);
+    if (cal_worst() > 0.03f) cal_fail++; else cal_fail = 0;
     run("M2006 Z5");
     cal_confirm_ms = 0;
     ui.goto_screen(cal_result_screen);
@@ -510,7 +524,8 @@ namespace qqs {
 
     touch.clear();
     char t[40], v[48], a[16], b[16];
-    sprintf_P(t, PSTR("第 %u/%u 點：%s"), cal_idx + 1, cal_n, cal_name[cal_pt()]);
+    char nm[12];
+    sprintf_P(t, PSTR("第 %u/%u 點：%s"), cal_idx + 1, cal_n, cal_name(nm, cal_pt()));
     header(t, cal_point_back);
 
     const bool busy = !queue_idle();
@@ -551,9 +566,7 @@ namespace qqs {
   }
   static void cal_save() {
     if (!cal_ok) return;
-    float worst = 0;
-    for (uint8_t i = 0; i < cal_n; i++) NOLESS(worst, ABS(cal_z[i]));
-    if (worst > 0.03f) {
+    if (cal_worst() > 0.03f) {
       if (cal_fail < 5) return;
       // After 5 failed rounds: allowed, but only with a second tap within 3 s
       if (!cal_confirm_ms || ELAPSED(millis(), cal_confirm_ms + 3000)) { cal_confirm_ms = millis(); ui.set_status("3 秒內再按一次就強制存檔"); redraw(); return; }
@@ -575,41 +588,52 @@ namespace qqs {
     canvas(0, HEADER_H, TFT_WIDTH, 146, C_BG);
     char v[64], a[16], b[16];
 
-    float worst = 0;
-    for (uint8_t i = 0; i < cal_n; i++) NOLESS(worst, ABS(cal_z[i]));
+    const float worst = cal_worst();
     const bool pass = worst <= 0.03f;
 
-    // Measured points, two columns
-    for (uint8_t k = 0; k < cal_n; k++) {
-      const uint8_t i = (cal_n == 7 ? cal_order7 : cal_order4)[k];
-      const int16_t x = (k & 1) ? 164 : 8, y = 2 + (k / 2) * 17;
-      const float e = ABS(cal_z[i]);
-      sprintf_P(v, PSTR("%s %s"), cal_name[i], s2(a, cal_z[i]));
-      text(x, y, F_S, e <= 0.03f ? C_OK : (e <= 0.06f ? C_WARN : C_STOP), C_BG, v);
+    // Map of this round's points (top = back of the bed), coloured by how far off they were
+    {
+      constexpr int16_t cx = 58, cy = 72;
+      constexpr float sc = 0.4f;                // px per mm: r120 -> 48 px
+      frame(cx - 50, cy - 50, 101, 101, C_TILE);
+      static const char * const tn[3] = { "X", "Y", "Z" };
+      static const float tx[3] = { -0.866f, 0.866f, 0 }, ty[3] = { -0.5f, -0.5f, 1 };
+      LOOP_ABC(t) text(cx + int16_t(tx[t] * 62) - 3, cy - int16_t(ty[t] * 62) - 8, F_S, C_DIM, C_BG, tn[t]);
+      const uint8_t *ord = cal_order(cal_n);
+      for (uint8_t k = 0; k < cal_n; k++) {
+        const uint8_t i = ord[k];
+        const float e = ABS(cal_z[i]);
+        const uint16_t c = e <= 0.03f ? C_OK : (e <= 0.06f ? C_WARN : C_STOP);
+        fill(cx + int16_t(cal_pts[i][0] * sc) - 3, cy - int16_t(cal_pts[i][1] * sc) - 3, 7, 7, c);
+      }
     }
-    int16_t y = 2 + ((cal_n + 1) / 2) * 17 + 2;
-    sprintf_P(v, PSTR("最大誤差 %s mm%s"), f2(a, worst), pass ? "（合格）" : "（超過 0.03）");
-    text(8, y, F_M, pass ? C_OK : C_WARN, C_BG, v);
+
+    int16_t y = 2;
+    constexpr int16_t X0 = 120;
+    sprintf_P(v, PSTR("最大誤差 %s"), f2(a, worst));
+    text(X0, y, F_M, pass ? C_OK : C_WARN, C_BG, v);
     y += 24;
 
     if (!cal_ok) {
-      text(8, y, F_S, C_STOP, C_BG, "算不出合理的值：量測可能有誤，請放棄後重來。");
+      text(X0, y, F_S, C_STOP, C_BG, "算不出合理的值：");
+      text(X0, y + 17, F_S, C_STOP, C_BG, "量測可能有誤，請放棄重來。");
     }
     else {
       sprintf_P(v, PSTR("H %s → %s"), f2(a, delta_height), f2(b, cal_res.H));
-      text(8, y, F_S, C_TEXT, C_BG, v);
+      text(X0, y, F_S, C_TEXT, C_BG, v); y += 17;
       sprintf_P(v, PSTR("R %s → %s"), f2(a, delta_radius), f2(b, cal_res.R));
-      text(164, y, F_S, C_TEXT, C_BG, v);
-      y += 17;
+      text(X0, y, F_S, C_TEXT, C_BG, v); y += 17;
       char d[16];
-      sprintf_P(v, PSTR("塔柱偏移 X%s Y%s Z%s"), f2(a, cal_res.adj[0]), f2(b, cal_res.adj[1]), f2(d, cal_res.adj[2]));
-      text(8, y, F_S, C_TEXT, C_BG, v);
-      y += 17;
-      if (cal_n == 7) {
-        sprintf_P(v, PSTR("剩餘誤差 %s%s"), f3(a, cal_res.resid_max), cal_res.resid_max > 0.05f ? "：可能是塔柱角度或熱床不平" : "");
-        text(8, y, F_S, cal_res.resid_max > 0.05f ? C_WARN : C_MUTED, C_BG, v);
+      sprintf_P(v, PSTR("偏移 X%s Y%s Z%s"), f2(a, cal_res.adj[0]), f2(b, cal_res.adj[1]), f2(d, cal_res.adj[2]));
+      text(X0, y, F_S, C_TEXT, C_BG, v); y += 17;
+      sprintf_P(v, PSTR("角度 X%s Y%s Z%s"), s2(a, cal_res.ang[0]), s2(b, cal_res.ang[1]), s2(d, cal_res.ang[2]));
+      text(X0, y, F_S, C_TEXT, C_BG, v); y += 17;
+      if (cal_fail >= 5) text(X0, y, F_S, C_WARN, C_BG, "連續 5 輪過不了：先做一致性測試");
+      else {
+        sprintf_P(v, PSTR("剩餘誤差 %s"), f3(a, cal_res.resid_max));
+        text(X0, y, F_S, cal_res.resid_max > 0.05f ? C_WARN : C_MUTED, C_BG, v);
+        if (cal_res.resid_max > 0.05f) text(X0, y + 17, F_S, C_WARN, C_BG, "可能是熱床不平或量測有誤");
       }
-      else if (cal_fail >= 5) text(8, y, F_S, C_WARN, C_BG, "連續 5 輪過不了：建議先做限位一致性測試。");
     }
 
     Btn ab; ab.icon = &qqs_i18_x; ab.label = "放棄"; button(4, 180, 84, 56, ab, cal_abandon);

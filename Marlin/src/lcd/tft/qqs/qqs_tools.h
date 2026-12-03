@@ -47,17 +47,18 @@ namespace qqs {
   float rep_drift(const uint8_t t);   // fitted change from first to last sample, mm
 
   // ---- Manual delta calibration ----
-  #define CAL_MAX_PTS 7
+  #define CAL_MAX_PTS 19            // centre, 12 at r120, 6 at r60 (v3.2.27; the 13-point set uses every other edge point)
   extern const float cal_pts[CAL_MAX_PTS][2];
   struct CalResult {
-    float H, adj[3], R;           // new M665 H / M666 XYZ / M665 R (H in the calibration frame: no layer offset)
-    float resid[CAL_MAX_PTS];     // predicted error at each point with the new values
+    float H, adj[3], R, ang[3];   // new M665 H / M666 XYZ / M665 R / M665 XYZ tower angle trim (H in the calibration frame)
+    float resid[CAL_MAX_PTS];     // predicted error at each measured point (same order as z[]) with the new values
     float resid_max;
   };
   extern CalResult cal_res;
   extern bool cal_active;         // M2006 S1 took the layer offset out of H
-  // z[i]: where the paper dragged at point i (calibration frame). Uses the current M665/M666 as the start.
-  bool cal_solve(const float z[], const uint8_t n);
+  // z[k]: where the paper dragged at point idx[k] (calibration frame). Starts from the current M665/M666.
+  // Solves H, M666 X/Y, R and the X/Y tower angles (Z's angle and M666 Z held), v3.2.27.
+  bool cal_solve(const float z[], const uint8_t idx[], const uint8_t n);
 
   // ---- v3.3 probe tools (M2007) ----
   #define PRB_MAX 10

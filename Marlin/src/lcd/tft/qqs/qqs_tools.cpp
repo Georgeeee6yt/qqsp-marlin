@@ -36,15 +36,28 @@ namespace qqs {
   CalResult cal_res;
   bool cal_active = false;
 
-  // Centre, the three towers at r 100, then between the towers (7-point mode only).
+  // v3.2.27: centre, 12 points on r120 (every 30 deg from the X tower), 6 on r60. Outer points carry most of the
+  // information on tower angles (calibration simulator, qqs_tools/calsim). The 13-point set: 0, odd edge points, inner.
   const float cal_pts[CAL_MAX_PTS][2] = {
-    {   0.0f,   0.0f },   // 0 centre
-    { -86.6f, -50.0f },   // 1 X tower
-    {  86.6f, -50.0f },   // 2 Y tower
-    {   0.0f, 100.0f },   // 3 Z tower
-    {   0.0f,-100.0f },   // 4 between X and Y
-    {  86.6f,  50.0f },   // 5 between Y and Z
-    { -86.6f,  50.0f },   // 6 between Z and X
+    {    0.000f,    0.000f },   //  0 centre
+    { -103.923f,  -60.000f },   //  1 edge 1 (210 deg, X tower)
+    {  -60.000f, -103.923f },   //  2 edge 2 (240)
+    {    0.000f, -120.000f },   //  3 edge 3 (270, between X and Y)
+    {   60.000f, -103.923f },   //  4 edge 4 (300)
+    {  103.923f,  -60.000f },   //  5 edge 5 (330, Y tower)
+    {  120.000f,    0.000f },   //  6 edge 6 (0)
+    {  103.923f,   60.000f },   //  7 edge 7 (30, between Y and Z)
+    {   60.000f,  103.923f },   //  8 edge 8 (60)
+    {    0.000f,  120.000f },   //  9 edge 9 (90, Z tower)
+    {  -60.000f,  103.923f },   // 10 edge 10 (120)
+    { -103.923f,   60.000f },   // 11 edge 11 (150, between Z and X)
+    { -120.000f,    0.000f },   // 12 edge 12 (180)
+    {   51.962f,   30.000f },   // 13 inner 1 (30)
+    {    0.000f,   60.000f },   // 14 inner 2 (90)
+    {  -51.962f,   30.000f },   // 15 inner 3 (150)
+    {  -51.962f,  -30.000f },   // 16 inner 4 (210)
+    {    0.000f,  -60.000f },   // 17 inner 5 (270)
+    {   51.962f,  -30.000f },   // 18 inner 6 (330)
   };
 
   // =========================================================================
@@ -70,27 +83,27 @@ namespace qqs {
   // Delta kinematics in double, for the calibration solve
   // =========================================================================
 
-  struct DParams { double H, adj[3], R; };
+  struct DParams { double H, adj[3], R, ang[3]; };   // ang: M665 X/Y/Z tower angle trim (deg)
 
-  static void towers(const double R, double tx[3], double ty[3]) {
+  static void towers(const DParams &p, double tx[3], double ty[3]) {
     static const double base[3] = { 210, 330, 90 };
     LOOP_ABC(i) {
-      const double a = RADIANS(base[i] + delta_tower_angle_trim[i]);
-      tx[i] = R * cos(a); ty[i] = R * sin(a);
+      const double a = RADIANS(base[i] + p.ang[i]);
+      tx[i] = p.R * cos(a); ty[i] = p.R * sin(a);
     }
   }
 
   static double rod2(const uint8_t i) { const double l = delta_diagonal_rod + delta_diagonal_rod_trim[i]; return l * l; }
 
   // Carriage heights (in the frame set up by homing) for a nozzle position.
-  static void ik(const double x, const double y, const double z, const double R, double c[3]) {
-    double tx[3], ty[3]; towers(R, tx, ty);
+  static void ik(const double x, const double y, const double z, const DParams &p, double c[3]) {
+    double tx[3], ty[3]; towers(p, tx, ty);
     LOOP_ABC(i) c[i] = z + sqrt(rod2(i) - sq(x - tx[i]) - sq(y - ty[i]));
   }
 
   // Nozzle Z for carriage heights c (trilateration, lower intersection).
-  static double fk_z(const double c[3], const double R) {
-    double tx[3], ty[3]; towers(R, tx, ty);
+  static double fk_z(const double c[3], const DParams &p) {
+    double tx[3], ty[3]; towers(p, tx, ty);
     const double p1[3] = { tx[0], ty[0], c[0] };
     double ex[3] = { tx[1] - p1[0], ty[1] - p1[1], c[1] - p1[2] };
     const double d = sqrt(sq(ex[0]) + sq(ex[1]) + sq(ex[2]));
@@ -108,61 +121,63 @@ namespace qqs {
     return p1[2] + X * ex[2] + Y * ey[2] + Z * ez[2];
   }
 
-  // Homed carriage height (frame) = H + sqrt(L^2 - R^2); physical carriage = endstop + adj.
+  // Homed carriage height (frame) = IK(0, 0, H); physical carriage = endstop + adj.
   // A touch measured at (x, y, z) with params p0 is re-evaluated with params p.
   static double z_with(const double x, const double y, const double z, const DParams &p0, const DParams &p) {
     double c0[3], cnew[3], top0[3], top[3];
-    ik(x, y, z, p0.R, c0);
-    ik(0, 0, p0.H, p0.R, top0);
-    ik(0, 0, p.H, p.R, top);
+    ik(x, y, z, p0, c0);
+    ik(0, 0, p0.H, p0, top0);
+    ik(0, 0, p.H, p, top);
     LOOP_ABC(i) cnew[i] = c0[i] - top0[i] + p0.adj[i] - p.adj[i] + top[i];
-    return fk_z(cnew, p.R);
+    return fk_z(cnew, p);
   }
 
   static float probe_z() { return TERN0(HAS_BED_PROBE, probe.offset.z); }
 
-  bool cal_solve(const float z[], const uint8_t n) {
+  bool cal_solve(const float z[], const uint8_t idx[], const uint8_t n) {
     DParams p0;
     p0.H = delta_height - probe_z();
-    LOOP_ABC(i) p0.adj[i] = delta_endstop_adj[i];
+    LOOP_ABC(i) { p0.adj[i] = delta_endstop_adj[i]; p0.ang[i] = delta_tower_angle_trim[i]; }
     p0.R = delta_radius;
 
-    // Unknowns: H, adj X, adj Y, R (adj Z held; the common part of the three adj is the same as H)
+    // Unknowns: H, adj X, adj Y, R, angle X, angle Y. Held: adj Z (the common part of the three adj is H) and
+    // angle Z (turning all three towers together only turns the machine).
+    constexpr uint8_t U = 6;
     DParams p = p0;
-    double r[CAL_MAX_PTS], J[4][CAL_MAX_PTS];
+    double r[CAL_MAX_PTS], J[U][CAL_MAX_PTS];
     auto eval = [&](const DParams &q, double *out) {
-      LOOP_L_N(k, n) out[k] = z_with(cal_pts[k][0], cal_pts[k][1], z[k], p0, q);
+      LOOP_L_N(k, n) out[k] = z_with(cal_pts[idx[k]][0], cal_pts[idx[k]][1], z[k], p0, q);
     };
-    LOOP_L_N(iter, 6) {
+    auto param = [](DParams &q, const uint8_t u) -> double & {
+      switch (u) { case 0: return q.H; case 1: return q.adj[0]; case 2: return q.adj[1]; case 3: return q.R; case 4: return q.ang[0]; default: return q.ang[1]; }
+    };
+    LOOP_L_N(iter, 8) {
       eval(p, r);
-      LOOP_L_N(u, 4) {
+      LOOP_L_N(u, U) {
         DParams q = p;
         const double h = 1e-4;
-        switch (u) { case 0: q.H += h; break; case 1: q.adj[0] += h; break; case 2: q.adj[1] += h; break; default: q.R += h; }
+        param(q, u) += h;
         double rr[CAL_MAX_PTS];
         eval(q, rr);
         LOOP_L_N(k, n) J[u][k] = (rr[k] - r[k]) / h;
       }
       // Normal equations (J^T J) dq = -J^T r, Gauss-Jordan with partial pivoting
-      double M[4][5];
-      LOOP_L_N(a, 4) {
-        LOOP_L_N(b, 4) { double s = 0; LOOP_L_N(k, n) s += J[a][k] * J[b][k]; M[a][b] = s; }
-        double g = 0; LOOP_L_N(k, n) g -= J[a][k] * r[k]; M[a][4] = g;
+      double M[U][U + 1];
+      LOOP_L_N(a, U) {
+        LOOP_L_N(b, U) { double s = 0; LOOP_L_N(k, n) s += J[a][k] * J[b][k]; M[a][b] = s; }
+        double g = 0; LOOP_L_N(k, n) g -= J[a][k] * r[k]; M[a][U] = g;
       }
-      LOOP_L_N(c, 4) {
+      LOOP_L_N(c, U) {
         uint8_t piv = c;
-        for (uint8_t q = c + 1; q < 4; q++) if (ABS(M[q][c]) > ABS(M[piv][c])) piv = q;
+        for (uint8_t q = c + 1; q < U; q++) if (ABS(M[q][c]) > ABS(M[piv][c])) piv = q;
         if (ABS(M[piv][c]) < 1e-12) return false;
-        if (piv != c) LOOP_L_N(k, 5) { const double t = M[c][k]; M[c][k] = M[piv][k]; M[piv][k] = t; }
-        LOOP_L_N(q, 4) if (q != c) {
+        if (piv != c) LOOP_L_N(k, U + 1) { const double t = M[c][k]; M[c][k] = M[piv][k]; M[piv][k] = t; }
+        LOOP_L_N(q, U) if (q != c) {
           const double f = M[q][c] / M[c][c];
-          LOOP_L_N(k, 5) M[q][k] -= f * M[c][k];
+          LOOP_L_N(k, U + 1) M[q][k] -= f * M[c][k];
         }
       }
-      p.H += M[0][4] / M[0][0];
-      p.adj[0] += M[1][4] / M[1][1];
-      p.adj[1] += M[2][4] / M[2][2];
-      p.R += M[3][4] / M[3][3];
+      LOOP_L_N(u, U) param(p, u) += M[u][U] / M[u][u];
     }
 
     eval(p, r);
@@ -171,12 +186,12 @@ namespace qqs {
 
     // Normalise: highest adjustment = 0 (moving all three by k is the same as moving H by k)
     const double k = _MAX(p.adj[0], _MAX(p.adj[1], p.adj[2]));
-    LOOP_ABC(i) cal_res.adj[i] = p.adj[i] - k;
+    LOOP_ABC(i) { cal_res.adj[i] = p.adj[i] - k; cal_res.ang[i] = p.ang[i]; }
     cal_res.H = p.H - k + probe_z();
     cal_res.R = p.R;
     // Sanity: refuse wild answers (bad measurements)
     if (ABS(cal_res.H - delta_height) > 5 || ABS(cal_res.R - delta_radius) > 5) return false;
-    LOOP_ABC(i) if (cal_res.adj[i] < -5) return false;
+    LOOP_ABC(i) if (cal_res.adj[i] < -5 || ABS(cal_res.ang[i]) > 3) return false;
     return true;
   }
 
@@ -276,6 +291,7 @@ void qqs_M2006() {
     delta_height = cal_res.H;
     LOOP_ABC(i) delta_endstop_adj[i] = cal_res.adj[i];
     delta_radius = cal_res.R;
+    LOOP_ABC(i) delta_tower_angle_trim[i] = cal_res.ang[i];   // v3.2.27
     recalc_delta_settings();
     gcode.process_subcommands_now(F("G28"));
     return;
