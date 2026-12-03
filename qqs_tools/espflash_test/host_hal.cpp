@@ -1,3 +1,4 @@
+#include <vector>
 // PC test harness for Marlin/src/module/mks_wifi/qqs_espflash.cpp: the same core, a host HAL.
 //   host_test <pty> <ctl-fifo> <sd-dir> <op: backup|restore|fw|web>
 // "SD card" = a directory (case-insensitive names like FatFs). "Pins" go to the fake ESP's control FIFO.
@@ -53,6 +54,16 @@ bool espf_hal_fsize(const char *name, uint32_t *size) {
   if (p.empty() || stat(p.c_str(), &s)) return false;
   if (size) *size = s.st_size;
   return true;
+}
+// Built-in stub: none, unless BUILTIN_STUB=<ESPSTUB.BIN> is set (the firmware's array, as a file)
+const uint8_t *espf_hal_builtin_stub(uint32_t *len) {
+  static std::vector<uint8_t> b;
+  const char *p = getenv("BUILTIN_STUB");
+  *len = 0;
+  if (!p) return nullptr;
+  if (b.empty()) { FILE *g = fopen(p, "rb"); if (!g) return nullptr; int c; while ((c = fgetc(g)) != EOF) b.push_back(uint8_t(c)); fclose(g); }
+  *len = b.size();
+  return b.data();
 }
 bool espf_hal_fopen_read(const char *name) { if (f) abort(); std::string p = find(name); f = p.empty() ? nullptr : fopen(p.c_str(), "rb"); return f; }
 bool espf_hal_fopen_write(const char *name) { if (f) abort(); if (!find(name).empty()) return false; f = fopen((sd + "/" + name).c_str(), "wb"); return f; }

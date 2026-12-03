@@ -54,6 +54,9 @@ bool espf_hal_fsize(const char *name, uint32_t *size) {
   if (size) *size = fno.fsize;
   return true;
 }
+#include "qqs_espstub_data.h"
+const uint8_t *espf_hal_builtin_stub(uint32_t *len) { *len = QQS_ESPSTUB_LEN; return qqs_espstub; }
+
 bool espf_hal_fopen_read(const char *name)  { return f_open(&upload_file, P(name), FA_READ) == FR_OK; }
 bool espf_hal_fopen_write(const char *name) { return f_open(&upload_file, P(name), FA_CREATE_NEW | FA_WRITE) == FR_OK; }
 int espf_hal_fread(uint8_t *p, const uint16_t n) { UINT br; return f_read(&upload_file, p, n, &br) == FR_OK ? int(br) : -1; }

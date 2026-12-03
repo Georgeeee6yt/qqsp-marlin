@@ -109,7 +109,10 @@ uint8_t mks_out_buffer[MKS_OUT_BUFF_SIZE];
 volatile uint8_t esp_packet[MKS_TOTAL_PACKET_SIZE];
 
 
+static uint8_t show_ip_once = 0;   // [QQS] file scope: mks_wifi_init() (also after the ESP flasher) shows "WIFI: waiting" again, so the IP must show again
+
 void mks_wifi_init(void){
+	show_ip_once = 0;
 
 	SERIAL_ECHO_MSG("Init MKS WIFI");	
     DEBUG("Init MKS WIFI");
@@ -389,7 +392,6 @@ uint8_t mks_wifi_ip[4] = {0,0,0,0};       // QQS-Pro UI: last reported IP
 uint8_t mks_wifi_net_state = 0;            // 0 unknown, 1 connected, 2 exception, 3 not configured
 
 void mks_wifi_parse_packet(ESP_PROTOC_FRAME *packet){
-	static uint8_t show_ip_once=0;
 	char str[100];
 
 	if (packet->type < 5) qqs_wdiag.rx_pkt[packet->type]++; else qqs_wdiag.rx_other++;

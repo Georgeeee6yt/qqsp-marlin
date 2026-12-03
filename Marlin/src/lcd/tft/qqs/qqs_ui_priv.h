@@ -10,6 +10,8 @@
 #include "qqs_draw.h"
 #include "qqs_anim2_data.h"
 
+extern uint16_t qqs_tftq_wraps, qqs_tft_unstuck;   // TFT queue wrap-arounds / aborted stuck screen DMA (v3.2.25)
+
 namespace qqs {
   inline void redraw() { ui.refresh(LCDVIEW_REDRAW_NOW); }
   inline bool job_active() { return printJobOngoing() || card.isFileOpen(); }

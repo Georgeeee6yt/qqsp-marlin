@@ -25,6 +25,9 @@
 #if HAS_GRAPHICAL_TFT
 
 #include "tft_queue.h"
+#if ENABLED(QQS_UI)
+  extern uint16_t qqs_tftq_wraps;
+#endif
 #include "qqs/qqs_font.h"
 #include "tft.h"
 #include "tft_image.h"
@@ -224,6 +227,7 @@ void TFT_Queue::set_background(uint16_t color) {
 void TFT_Queue::handle_queue_overflow(uint16_t sizeNeeded) {
   if (uintptr_t(end_of_queue) + sizeNeeded + (QUEUE_SAFETY_FREE_SPACE) - uintptr_t(queue) >= TFT_QUEUE_SIZE) {
     end_of_queue = queue;
+    TERN_(QQS_UI, qqs_tftq_wraps++);
     ((parametersCanvasText_t *)last_parameter)->nextParameter = end_of_queue;
   }
 }

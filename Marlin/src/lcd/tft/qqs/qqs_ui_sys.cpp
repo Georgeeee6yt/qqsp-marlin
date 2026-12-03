@@ -41,6 +41,8 @@ extern bool wait_for_user;
   void touch_screen_calibration();   // menu_touch_screen.cpp (settings tile, long press)
 #endif
 
+uint16_t qqs_tftq_wraps, qqs_tft_unstuck;
+
 namespace qqs {
 
   // Title bar without a back button (these screens are left by answering them)
@@ -242,6 +244,17 @@ namespace qqs {
   }
 
   // From tft_idle: Marlin is waiting for a click and no screen of ours asks for it -> show one
+  // A screen DMA transfer takes a few ms (a full 320x240 fill is under 20 ms). One still "busy" after 200 ms
+  // will never finish: TFT_Queue::async() would wait on it forever and the screen would freeze (seen during
+  // long Wi-Fi module flashes, 2026-11-29). Abort it and count it; the next redraw repaints.
+  void tft_unstick() {
+    static millis_t busy_since = 0;
+    if (!tft.is_busy()) { busy_since = 0; return; }
+    const millis_t now = millis();
+    if (!busy_since) { busy_since = now | 1; return; }
+    if (now - busy_since > 200) { tft.abort(); busy_since = 0; if (qqs_tft_unstuck < 0xFFFF) qqs_tft_unstuck++; }
+  }
+
   void sys_poll() {
     if (!wait_for_user || in_pause_screen() || ui.currentScreen == wait_screen) return;
     #if ENABLED(TOUCH_SCREEN_CALIBRATION)

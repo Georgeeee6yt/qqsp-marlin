@@ -229,6 +229,16 @@ static const char *img_name;
 static uint8_t md5_ours[16];
 
 #define STUB_NAME "ESPSTUB.BIN"
+// v3.2.25: an ESPSTUB.BIN on the card wins (another stub can be tried without a new firmware); without one, the
+// stub built into the firmware is used, so a freshly formatted card can still back up / flash the module.
+static const uint8_t *stub_mem;               // null = read ESPSTUB.BIN
+static uint32_t stub_left;
+static int stub_read(uint8_t *p, const uint16_t n) {
+  if (!stub_mem) return espf_hal_fread(p, n);
+  const uint16_t k = stub_left < n ? uint16_t(stub_left) : n;
+  memcpy(p, stub_mem, k); stub_mem += k; stub_left -= k;
+  return k;
+}
 #define BAK_NAME  "ESPBAK.BIN"
 
 bool espf_busy() { return espf.running; }
@@ -304,7 +314,11 @@ void espf_poll() {
       if (!espf_hal_sd_open()) return fail(EE_SD);
       sd_on = true;
       uint32_t sz = 0;
-      if (!espf_hal_fsize(STUB_NAME, &sz) || sz < 28) return fail(EE_NOSTUB);
+      stub_mem = nullptr;
+      if (!espf_hal_fsize(STUB_NAME, &sz) || sz < 28) {
+        stub_mem = espf_hal_builtin_stub(&stub_left);
+        if (!stub_mem || stub_left < 28) return fail(EE_NOSTUB);
+      }
       switch (espf.op) {
         case ESPF_BACKUP: {
           addr = 0;
@@ -370,10 +384,12 @@ void espf_poll() {
 
     // ---- flasher stub from the SD card: header 'QSTB' entry text_start text_len data_start data_len tag ----
     case S_STUB: {
-      if (!espf_hal_fopen_read(STUB_NAME)) return fail(EE_NOSTUB);
-      f_on = true;
+      if (!stub_mem) {
+        if (!espf_hal_fopen_read(STUB_NAME)) return fail(EE_NOSTUB);
+        f_on = true;
+      }
       uint8_t *h = FBUF;
-      if (espf_hal_fread(h, 28) != 28 || memcmp(h, "QSTB", 4)) return fail(EE_NOSTUB);
+      if (stub_read(h, 28) != 28 || memcmp(h, "QSTB", 4)) return fail(EE_NOSTUB);
       const uint32_t entry = le32(h + 4);
       uint32_t seg_addr[2] = { le32(h + 8), le32(h + 16) }, seg_len[2] = { le32(h + 12), le32(h + 20) };
       if (!seg_len[0] || seg_len[0] > 0x10000 || seg_len[1] > 0x8000) return fail(EE_NOSTUB);
@@ -384,7 +400,7 @@ void espf_poll() {
         for (uint32_t q = 0; q < blocks; q++) {
           const uint16_t n = (seg_len[s] - q * 1024) > 1024 ? 1024 : uint16_t(seg_len[s] - q * 1024);
           uint8_t *d = FBUF + 16;
-          if (espf_hal_fread(d, n) != n) return fail(EE_NOSTUB);
+          if (stub_read(d, n) != n) return fail(EE_NOSTUB);
           uint8_t chk = 0xEF;
           for (uint16_t i = 0; i < n; i++) chk ^= d[i];
           put32(FBUF, n); put32(FBUF + 4, q); put32(FBUF + 8, 0); put32(FBUF + 12, 0);

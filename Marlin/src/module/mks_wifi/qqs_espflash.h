@@ -90,6 +90,7 @@ void espf_hal_sd_close();                      // give it back to Marlin
 // One file open at a time (board: FB4S's upload FIL). Names are long-name capable (FatFs LFN).
 bool espf_hal_fsize(const char *name, uint32_t *size);   // exists? (size may be null)
 bool espf_hal_fopen_read(const char *name);
+const uint8_t *espf_hal_builtin_stub(uint32_t *len);     // stub built into the firmware (ESPSTUB.BIN layout), or null
 bool espf_hal_fopen_write(const char *name);             // create new
 int  espf_hal_fread(uint8_t *p, const uint16_t n);       // bytes read, -1 error
 bool espf_hal_fwrite(const uint8_t *p, const uint16_t n);

@@ -123,3 +123,7 @@ FORCE_INLINE void forward_kinematics(const abc_float_t &point) {
 }
 
 void home_delta();
+
+#if ENABLED(QQS_UI)
+  extern float qqs_home_spread[3];   // last G28: max - min of the three slow touches per tower (mm), v3.2.25
+#endif

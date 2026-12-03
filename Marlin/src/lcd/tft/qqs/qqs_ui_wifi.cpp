@@ -643,6 +643,7 @@ namespace qqs {
     if (job_active() || espf_busy()) return;
     if (fw_arm != OP || ELAPSED(millis(), fw_arm_ms + 3000)) { fw_arm = OP; fw_arm_ms = millis(); fw_sig = 0xFF; redraw(); return; }
     fw_arm = -1;
+    qqs_tftq_wraps = qqs_tft_unstuck = 0;
     espf_start(EspfOp(OP));
     fwp_sig = 0xFFFFFFFF;
     ui.goto_screen(fwp_screen);
@@ -667,7 +668,7 @@ namespace qqs {
       text(6, y, F_S, C_MUTED, C_BG, label); text(66, y, F_S, col, C_BG, val); y += 18;
     };
     if (nocard) row("SD 卡", "讀不到，請確認卡有插好", C_STOP);
-    else row("ESPSTUB", stub ? "有" : "沒有（四個功能都需要這個檔）", stub ? C_OK : C_STOP);
+    else row("ESPSTUB", stub ? "用 SD 卡上的" : "用內建的", C_OK);     // v3.2.25: built into the firmware
     row("備份", fw_sz[1] ? fmt_bytes(v, fw_sz[1]) : "還沒有 ESPBAK.BIN", fw_sz[1] ? C_TEXT : C_DIM);
     if (fw_sz[2]) { char b[20]; sprintf_P(v, PSTR("MksWifi.bin  %s"), fmt_bytes(b, fw_sz[2])); row("韌體", v, C_TEXT); }
     else row("韌體", fw_sz[4] ? "沒有 MksWifi.bin（上次的已改名）" : "沒有 MksWifi.bin", C_DIM);
@@ -678,7 +679,7 @@ namespace qqs {
     static const char * const lab[4] = { "備份模組", "寫回備份", "更新韌體", "更新網頁" };
     static const qqs_bitmap_t * const ic[4] = { &qqs_i18_device_floppy, &qqs_i18_restore, &qqs_i18_refresh, &qqs_i18_refresh };
     static const screenFunc_t cb[4] = { fw_go<0>, fw_go<1>, fw_go<2>, fw_go<3> };
-    const bool can = stub && !job_active();
+    const bool can = !nocard && !job_active();
     const bool en[4] = { can, can && fw_sz[1], can && fw_sz[2], can && fw_sz[3] };
     for (uint8_t i = 0; i < 4; i++) {
       Btn b; b.icon = ic[i]; b.enabled = en[i];
@@ -689,7 +690,7 @@ namespace qqs {
   }
 
   // ---- progress ----
-  static void fw_retry() { if (!job_active()) { espf_start(EspfOp(espf.op)); fwp_sig = 0xFFFFFFFF; redraw(); } }
+  static void fw_retry() { if (!job_active()) { qqs_tftq_wraps = qqs_tft_unstuck = 0; espf_start(EspfOp(espf.op)); fwp_sig = 0xFFFFFFFF; redraw(); } }
 
   static const char *fw_err_text(char *o) {
     switch (espf.err) {
@@ -722,6 +723,9 @@ namespace qqs {
     const uint32_t sig = (uint32_t(espf.running) << 31) | (uint32_t(espf.err) << 24) | (uint32_t(espf.stage) << 20)
                        | (uint32_t(pct) << 12) | _MIN(secs, 4095UL);
     if (!draw || sig == fwp_sig) return;
+    // v3.2.25: draw only on an empty TFT queue. While writing, each espf_poll() holds the loop ~45 ms (4 KB on the
+    // UART), so whole-page redraws once a second piled up faster than they were drawn (the 59-61 % "freeze").
+    if (!tft.queue.is_empty()) return;
     fwp_sig = sig;
 
     static const char * const title[4] = { "備份模組", "寫回備份", "更新韌體", "更新網頁" };
@@ -793,6 +797,7 @@ namespace qqs {
       sprintf_P(v, PSTR("停住 最長 %ums 在 %uK"), espf.gap_max, espf.gap_at);       // drawn with F_S
       text(0, 112, F_S, C_MUTED, C_BG, v);
       if (espf.retries) sprintf_P(v, PSTR("重送 %u 次 在 %u %u %uK"), espf.retries, espf.rs_at[0], espf.rs_at[1], espf.rs_at[2]);  // drawn with F_S
+      else if (qqs_tft_unstuck || qqs_tftq_wraps) sprintf_P(v, PSTR("畫面卡住 %u　待畫超量 %u"), qqs_tft_unstuck, qqs_tftq_wraps);  // drawn with F_S
       else sprintf_P(v, PSTR("%lu bps　沒有重送"), (unsigned long)espf.baud);       // drawn with F_S
       text(0, 128, F_S, espf.retries ? C_WARN : C_DIM, C_BG, v);
     }

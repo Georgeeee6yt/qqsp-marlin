@@ -35,6 +35,7 @@
 // For homing:
 #include "planner.h"
 #include "endstops.h"
+#include "stepper.h"
 #include "../lcd/marlinui.h"
 #include "../MarlinCore.h"
 
@@ -227,6 +228,11 @@ void forward_kinematics(const_float_t z1, const_float_t z2, const_float_t z3) {
 // Here the towers still short of their switch carry on together until they are all there, once fast, then
 // (after backing off all three together) once slowly.
 
+#define QQS_HOME_TOUCHES      3      // slow touches per tower (median), v3.2.25
+#define QQS_HOME_RETOUCH_MM   2.0f   // back off between them
+#define QQS_HOME_SPREAD_WARN  0.05f  // mm: status-line warning above this
+float qqs_home_spread[3];            // last homing: max - min of the three touches per tower (mm)
+
 static bool qqs_tower_at_switch(const uint8_t i) {
   switch (i) {
     case 0:  return READ(X_MAX_PIN) != X_MAX_ENDSTOP_INVERTING;
@@ -250,10 +256,15 @@ void qqs_carriage_move(const float d[3], const feedRate_t fr_mm_s) {
 // Every tower up to its own switch, the ones still free moving together. False if one never got there.
 // A tower counts as there when its endstop stopped a move (the hit flag) or its switch reads pressed: a worn
 // switch may chatter once the carriage stands on it, and must not make that tower go round again.
-static bool qqs_towers_to_switches(const float dist, const feedRate_t fr_mm_s) {
+// at[] (optional): where each tower's switch went off, in carriage mm (the stepper count latched at the trigger;
+// the stopping point if the tower counted as there by reading its pin).
+static bool qqs_towers_to_switches(const float dist, const feedRate_t fr_mm_s, float *at=nullptr) {
   static const EndstopEnum es[3] = { X_MAX, Y_MAX, Z_MAX };
   bool done[3];
-  LOOP_ABC(i) done[i] = qqs_tower_at_switch(i);
+  LOOP_ABC(i) {
+    done[i] = qqs_tower_at_switch(i);
+    if (at) at[i] = planner.get_axis_position_mm(AxisEnum(i));   // already pressed: where it stands
+  }
   LOOP_L_N(pass, 3) {
     float d[3];
     bool any = false;
@@ -262,7 +273,11 @@ static bool qqs_towers_to_switches(const float dist, const feedRate_t fr_mm_s) {
     endstops.hit_on_purpose();
     qqs_carriage_move(d, fr_mm_s);
     const auto hit = endstops.trigger_state();
-    LOOP_ABC(i) if (TEST(hit, es[i]) || qqs_tower_at_switch(i)) done[i] = true;
+    LOOP_ABC(i) if (!done[i] && (TEST(hit, es[i]) || qqs_tower_at_switch(i))) {
+      done[i] = true;
+      if (at) at[i] = TEST(hit, es[i]) ? stepper.triggered_position(AxisEnum(i)) * planner.mm_per_step[i]
+                                       : planner.get_axis_position_mm(AxisEnum(i));
+    }
     endstops.hit_on_purpose();
   }
   LOOP_ABC(i) if (!done[i]) return false;
@@ -276,16 +291,48 @@ static void qqs_home_towers() {
   const feedRate_t slow = get_homing_bump_feedrate(Z_AXIS);
   const float back[3] = { -bump.z, -bump.z, -bump.z };
   qqs_carriage_move(back, homing_feedrate(Z_AXIS));
-  if (!qqs_towers_to_switches(bump.z * 2, slow)) { kill(GET_TEXT_F(MSG_KILL_HOMING_FAILED)); return; }
+  // v3.2.25: three slow touches per tower, home on the median. One odd trigger (a worn contact, a bounce) is
+  // thrown away, and the spread of the three is kept (qqs_home_spread) and reported if it is large.
+  float at[QQS_HOME_TOUCHES][3];
+  LOOP_L_N(k, QQS_HOME_TOUCHES) {
+    if (k) {
+      const float rel[3] = { -QQS_HOME_RETOUCH_MM, -QQS_HOME_RETOUCH_MM, -QQS_HOME_RETOUCH_MM };
+      qqs_carriage_move(rel, homing_feedrate(Z_AXIS));
+    }
+    if (!qqs_towers_to_switches(bump.z * 2, slow, at[k])) { kill(GET_TEXT_F(MSG_KILL_HOMING_FAILED)); return; }
+  }
+  float to_median[3], worst = 0;
+  uint8_t worst_i = 0;
+  LOOP_ABC(i) {
+    const float a = at[0][i], b = at[1][i], c = at[2][i];
+    const float med = _MAX(_MIN(a, b), _MIN(_MAX(a, b), c));
+    qqs_home_spread[i] = _MAX(a, _MAX(b, c)) - _MIN(a, _MIN(b, c));
+    if (qqs_home_spread[i] > worst) { worst = qqs_home_spread[i]; worst_i = i; }
+    to_median[i] = med - planner.get_axis_position_mm(AxisEnum(i));   // from where it stands now
+    if (ABS(to_median[i]) > 1) to_median[i] = 0;                          // nonsense: keep the last touch
+  }
+  if (worst > QQS_HOME_SPREAD_WARN) {
+    char m[48]; static const char tw[3] = { 'X', 'Y', 'Z' };
+    sprintf_P(m, PSTR("歸零：%c 塔開關不穩 %d.%02d"), tw[worst_i], int(worst), int(worst * 100 + 0.5f) % 100);   // drawn with F_S
+    ui.set_status(m);
+    SERIAL_ECHOLNPGM("QQS home: tower ", AS_CHAR(tw[worst_i]), " switch spread ", worst);
+  }
   // M666: each tower ends that far below its switch (Marlin does it per tower in homeaxis)
   float adj[3];
   bool any = false;
   LOOP_ABC(i) {
     const float a = delta_endstop_adj[i], mind = (MIN_STEPS_PER_SEGMENT) * planner.mm_per_step[i];
-    adj[i] = (a * (Z_HOME_DIR) < 0 && ABS(a) > mind) ? a : 0;
-    any |= adj[i] != 0;
+    adj[i] = ((a * (Z_HOME_DIR) < 0 && ABS(a) > mind) ? a : 0) + to_median[i];
+    any |= ABS(adj[i]) > mind;
   }
-  if (any) qqs_carriage_move(adj, slow);
+  // The tower whose M666 is 0 may now have to go up a few hundredths, onto its switch: don't let that switch
+  // stop the move (it would stop all three). Endstops back on right after.
+  if (any) {
+    endstops.enable(false);
+    qqs_carriage_move(adj, slow);
+    endstops.enable(true);                      // homing runs with them on (home_delta -> not_homing() later)
+    endstops.hit_on_purpose();
+  }
 }
 
 #endif // QQS_UI

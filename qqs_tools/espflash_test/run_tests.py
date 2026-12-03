@@ -99,6 +99,9 @@ run('web_update_full_spiffs', 'web', {'ESPSTUB.BIN': stub, 'MksWifi_WebView.bin'
 
 # --- refusals before touching the module ---
 run('no_stub', 'fw', {'MksWifi.bin': mks}, flash, expect_err=2)
+run('builtin_stub_no_card_file', 'fw', {'MksWifi.bin': mks}, flash, check=chk_fw, env={'BUILTIN_STUB': stubbin})
+run('card_stub_wins_over_builtin', 'fw', {'ESPSTUB.BIN': b'X' * 100, 'MksWifi.bin': mks}, flash, expect_err=2,
+    env={'BUILTIN_STUB': stubbin})
 run('stub_not_qstb', 'fw', {'ESPSTUB.BIN': b'X' * 100, 'MksWifi.bin': mks}, flash, expect_err=2)
 run('no_image', 'fw', {'ESPSTUB.BIN': stub}, flash, expect_err=3)
 run('fw_not_esp_image', 'fw', {'ESPSTUB.BIN': stub, 'MksWifi.bin': b'\x00' * 1000}, flash, expect_err=5)
