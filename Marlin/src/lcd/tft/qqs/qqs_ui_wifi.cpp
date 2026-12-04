@@ -486,7 +486,7 @@ namespace qqs {
     row(84, TR("網址", "URL"), "192.168.4.1", C_TEXT);
     if (already) text(8, 112, F_S, C_OK, C_BG, TR("目前已經是這個熱點。", "Already on this hotspot."));
     else {
-      text(8, 110, F_S, C_WARN, C_BG, TR("切換後會離開目前的網路；", "Switching leaves the current network;"));
+      text(8, 110, F_S, C_WARN, C_BG, TR("切換後會離開目前的網路。", "Switching leaves the current network."));
     }
 
     Btn k; k.icon = &qqs_i18_lock_open; k.label = TR("設定密碼", "Set Password");
@@ -576,7 +576,7 @@ namespace qqs {
       case 2:
         text_c(0, 14, TFT_WIDTH, F_L, C_STOP, C_BG, pg_kind ? TR("還沒確認到切換", "Switch not confirmed yet") : TR("20 秒還沒連上", "Not connected after 20 s"));
         text_c(0, 50, TFT_WIDTH, F_M, C_TEXT, C_BG, nm);
-        if (pg_kind) text_c(0, 82, TFT_WIDTH, F_S, C_MUTED, C_BG, TR("模組可能還在重開，稍後到 Wi-Fi 分頁看狀態", "Module may be restarting; check the Wi-Fi tab"));
+        if (pg_kind) text_c(0, 82, TFT_WIDTH, F_S, C_MUTED, C_BG, TR("模組可能還在重開，稍後到 Wi-Fi 分頁看狀態", "Module may be restarting; see the Wi-Fi tab"));
         else {
           text_c(0, 82, TFT_WIDTH, F_S, C_MUTED, C_BG, TR("請確認密碼（大小寫有分）", "Check the password (case-sensitive)"));
           text_c(0, 100, TFT_WIDTH, F_S, C_DIM, C_BG, TR("模組還會再試一下，連上的話這頁會自動更新", "Module keeps trying; this page updates"));
@@ -586,7 +586,7 @@ namespace qqs {
         text_c(0, 14, TFT_WIDTH, F_L, C_STOP, C_BG, TR("連不上這個網路", "Can't join this network"));
         text_c(0, 50, TFT_WIDTH, F_M, C_TEXT, C_BG, nm);
         fit(nm, n.ssid, F_S, 120);
-        sprintf_P(v, TR("模組已改開自己的熱點 %s（開放）", "Module opened its own hotspot %s (open)"), nm);
+        sprintf_P(v, TR("模組已改開自己的熱點 %s（開放）", "Module opened hotspot %s (open)"), nm);
         text_c(0, 82, TFT_WIDTH, F_S, C_MUTED, C_BG, v);
         text_c(0, 100, TFT_WIDTH, F_S, C_MUTED, C_BG, TR("多半是密碼不對，可以重打再試", "Most likely a wrong password; retype it"));
         break;

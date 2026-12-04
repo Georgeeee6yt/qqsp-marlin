@@ -398,15 +398,15 @@ namespace qqs {
     const char * const where[4] = { TR("左上", "top left"), TR("左下", "bottom left"), TR("右上", "top right"), TR("右下", "bottom right") };
     char v[48];
     const int16_t y = (TFT_HEIGHT - 40) / 2;
-    canvas(40, y, TFT_WIDTH - 80, 40, C_BG);
+    canvas(0, y, TFT_WIDTH, 40, C_BG);    // v3.2.33: full width (the crosses are in the corners); English needs it
     if (done) {
-      text_c(0, 0, TFT_WIDTH - 80, F_M, ok ? C_OK : C_STOP, C_BG, ok ? TR("觸控校準完成", "Touch calibrated") : TR("觸控校準失敗", "Touch cal failed"));
-      text_c(0, 22, TFT_WIDTH - 80, F_S, C_MUTED, C_BG, TR("點一下回去", "Tap to go back"));
+      text_c(0, 0, TFT_WIDTH, F_M, ok ? C_OK : C_STOP, C_BG, ok ? TR("觸控校準完成", "Touch calibrated") : TR("觸控校準失敗", "Touch cal failed"));
+      text_c(0, 22, TFT_WIDTH, F_S, C_MUTED, C_BG, TR("點一下回去", "Tap to go back"));
     }
     else {
       sprintf_P(v, TR("點一下%s的十字中心", "Tap the cross center (%s)"), where[stage < 4 ? stage : 0]);
-      text_c(0, 0, TFT_WIDTH - 80, F_M, C_TEXT, C_BG, v);
-      text_c(0, 22, TFT_WIDTH - 80, F_S, C_MUTED, C_BG, TR("用指甲或觸控筆比較準", "A fingernail or stylus is more precise"));
+      text_c(0, 0, TFT_WIDTH, F_M, C_TEXT, C_BG, v);
+      text_c(0, 22, TFT_WIDTH, F_S, C_MUTED, C_BG, TR("用指甲或觸控筆比較準", "A fingernail or stylus is more precise"));
     }
   }
 
