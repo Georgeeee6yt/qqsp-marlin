@@ -4,6 +4,7 @@
 
 | 版本 | commit | 說明 |
 |---|---|---|
+| v3.2.30 | [`8b2f519`](https://github.com/Georgeeee6yt/qqsp-marlin/commit/8b2f51999ebc39fea0fe3aa68b873665cb3eb8e7) | v3.2.30: extruder page (Machine → Extruder): steps/mm with stock 367 / BMG 415 and ±10…±0.1, E direction switch kept in EEPROM (qqs_settings.e_flip, NORM/REV_E_DIR read it), dry 10 / 100 mm test with cold extrusion allowed for that move |
 | v3.2.29 | [`eb76c12`](https://github.com/Georgeeee6yt/qqsp-marlin/commit/eb76c127e9636434e3e972d59cb426ff1da157db) | release.sh: several commits since the last tag go to the mirror as one |
 | v3.2.28 | [`ed51bc0`](https://github.com/Georgeeee6yt/qqsp-marlin/commit/ed51bc0c935edce2bc01a92b9cb3ad989e0eefef) | v3.2.28: calibration saves once the values settle; leftover above 0.05 mm becomes a bilinear mesh (thin-plate spline through the points); leveling off during the paper test, on/off kept across power cycles; result map shows high/low |
 | v3.2.27 | [`85b1020`](https://github.com/Georgeeee6yt/qqsp-marlin/commit/85b102084da791b040d1fe12b5678bd65ce6f613) | v3.2.27: manual delta calibration also solves the X/Y tower angles (M665 XYZ), 13 or 19 points incl. r120, result page with a point map; calibration simulator in qqs_tools/calsim |
