@@ -46,7 +46,7 @@
 
 | 版本 | 介面 | 適合 |
 |---|---|---|
-| **v3.2.32** | 中文／English | 建議用這版。有擠出機設定頁，原廠擠出機可以在機器上改（v3.2.30 的擠出機頁問題已修） |
+| **v3.2.33** | 中文／English | 建議用這版。有擠出機設定頁，原廠擠出機可以在機器上改（v3.2.30 的擠出機頁問題已修） |
 | v3.2.28 | 只有中文 | 英文化之前的版本。**擠出機方向寫死成 BMG**，原廠擠出機會倒著擠，不建議 |
 
 ### 刷機順序
@@ -95,7 +95,7 @@
 
 ### Flashing (English)
 
-Download from [Releases](https://github.com/Georgeeee6yt/qqsp-marlin/releases) (pre-releases; reports welcome). Use **v3.2.32** (English UI, extruder page; fixes v3.2.30's extruder test). v3.2.28 is Chinese only and has the BMG extruder direction built in.
+Download from [Releases](https://github.com/Georgeeee6yt/qqsp-marlin/releases) (pre-releases; reports welcome). Use **v3.2.33** (English UI, extruder page; fixes v3.2.30's extruder test). v3.2.28 is Chinese only and has the BMG extruder direction built in.
 
 1. Check the hardware (HiSpeed V1.0, socketed TMC2209, MKS Wi-Fi module). Optionally save `M503` over USB, and keep the stock `Robin_mini.bin`.
 2. Put `Robin_mini.bin` in the SD card root (keep the name), power on and wait for the home screen. On "EEPROM mismatch" tap "Save as Default", then pick the language.
