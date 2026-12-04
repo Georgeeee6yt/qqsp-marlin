@@ -705,8 +705,15 @@ void reset_stepper_drivers();    // Called by settings.load / settings.reset
 
 #elif E_STEPPERS
   #define E_STEP_WRITE(E,V) E0_STEP_WRITE(V)
-  #define   NORM_E_DIR(E)   E0_DIR_WRITE(DISABLED(INVERT_E0_DIR))
-  #define    REV_E_DIR(E)   E0_DIR_WRITE( ENABLED(INVERT_E0_DIR))
+  #if ENABLED(QQS_UI)   // v3.2.30: the extruder page can flip the E direction (qqs_settings.e_flip, relative to INVERT_E0_DIR)
+    #include "../../lcd/tft/qqs/qqs_settings.h"
+    #define QQS_E_INV (ENABLED(INVERT_E0_DIR) != bool(qqs_settings.e_flip))
+    #define   NORM_E_DIR(E)   E0_DIR_WRITE(!QQS_E_INV)
+    #define    REV_E_DIR(E)   E0_DIR_WRITE( QQS_E_INV)
+  #else
+    #define   NORM_E_DIR(E)   E0_DIR_WRITE(DISABLED(INVERT_E0_DIR))
+    #define    REV_E_DIR(E)   E0_DIR_WRITE( ENABLED(INVERT_E0_DIR))
+  #endif
 
 #else
   #define E_STEP_WRITE(E,V) NOOP

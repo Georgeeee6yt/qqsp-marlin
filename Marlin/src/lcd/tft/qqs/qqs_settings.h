@@ -15,7 +15,8 @@ typedef struct __attribute__((__packed__)) {
   uint8_t anim_off;            // printing screen: still picture instead of the animation
   uint8_t lang;                // v3.2.29 i18n: 0 = 中文, 1 = English (was reserved[0]: old EEPROM reads 0)
   uint8_t lang_set;            // v3.2.29 i18n: the language was picked once (0 = ask at power-up)
-  uint8_t reserved[4];
+  uint8_t e_flip;              // v3.2.30 extruder page: 1 = E direction opposite to the build's INVERT_E0_DIR
+  uint8_t reserved[3];
 } qqs_settings_t;
 
 extern qqs_settings_t qqs_settings;

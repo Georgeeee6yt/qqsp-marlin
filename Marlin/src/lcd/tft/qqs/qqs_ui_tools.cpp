@@ -18,6 +18,7 @@
 #include "../../../module/planner.h"
 #include "../../../module/motion.h"
 #include "../../../module/delta.h"
+#include "../../../module/stepper.h"
 #include "../../../module/settings.h"
 #include "../../../gcode/queue.h"
 #if HAS_FILAMENT_SENSOR
@@ -906,16 +907,82 @@ namespace qqs {
   // Machine parameters
   // =========================================================================
 
-  static void pr_esteps(const float d) {
+  // -------------------------------------------------------------------------
+  // Extruder (v3.2.30): steps/mm with the usual values, direction, and a dry test: the filament comes out of
+  // the extruder itself (unloaded, PTFE tube off), so the hotend stays cold and M302 allows the cold move.
+  // -------------------------------------------------------------------------
+
+  static void params_screen();
+  static void ex_steps(const float v) {
     char cmd[32], a[16];
-    sprintf_P(cmd, PSTR("M92 E%s"), f2(a, planner.settings.axis_steps_per_mm[E_AXIS] + d));
+    sprintf_P(cmd, PSTR("M92 E%s"), f2(a, constrain(v, 50.0f, 2000.0f)));
     run(cmd);
     redraw();
   }
-  static void pr_em1()  { pr_esteps(-1); }
-  static void pr_em01() { pr_esteps(-0.1f); }
-  static void pr_ep01() { pr_esteps(+0.1f); }
-  static void pr_ep1()  { pr_esteps(+1); }
+  static void ex_add(const float d) { ex_steps(planner.settings.axis_steps_per_mm[E_AXIS] + d); }
+  static void ex_m10()  { ex_add(-10); }
+  static void ex_m1()   { ex_add(-1); }
+  static void ex_m01()  { ex_add(-0.1f); }
+  static void ex_p01()  { ex_add(+0.1f); }
+  static void ex_p1()   { ex_add(+1); }
+  static void ex_p10()  { ex_add(+10); }
+  static void ex_stock() { ex_steps(367); }   // FLSUN stock extruder (Marlin's QQS-Pro example)
+  static void ex_bmg()   { ex_steps(415); }   // BMG / BMG Plus clone, 3:1
+  static bool ex_busy() { return planner.has_blocks_queued() || queue.has_commands_queued(); }
+  static void ex_dir(const uint8_t flip) {
+    if (ex_busy()) return;
+    qqs_settings.e_flip = flip;
+    stepper.set_directions();          // rewrite the DIR pins now (they are only written when a direction changes)
+    redraw();
+  }
+  static void ex_norm() { ex_dir(0); }
+  static void ex_flip() { ex_dir(1); }
+  static void ex_test(const uint16_t mm) {
+    char cmd[64];
+    sprintf_P(cmd, PSTR("M302 P1\nM83\nG1 E%u F300\nM82\nM302 P0"), mm);   // 5 mm/s
+    run(cmd);
+    redraw();
+  }
+  static void ex_t10()  { ex_test(10); }
+  static void ex_t100() { ex_test(100); }
+
+  static void extruder_screen() {
+    static millis_t next_ms = 0;
+    static bool was_busy = false;
+    ui.defer_status_screen();
+    save_feedback_poll();
+    const bool busy = ex_busy();
+    if (busy != was_busy) { was_busy = busy; redraw(); }
+    if (!live(next_ms, 1000)) return;
+
+    touch.clear();
+    header_save(TR("擠出機", "Extruder"), []{ ui.goto_screen(params_screen); });
+    char a[16];
+    canvas(0, HEADER_H, 140, 48, C_BG);
+    text(10, 2, F_S, C_MUTED, C_BG, TR("每 mm 步數", "Steps per mm"));
+    text(10, 18, F_L, C_TEXT, C_BG, f2(a, planner.settings.axis_steps_per_mm[E_AXIS]));
+    { Btn b; b.label = TR("原廠 367", "Stock 367"); b.font = &F_S; button(144, HEADER_H + 4, 84, 40, b, ex_stock); }
+    { Btn b; b.label = "BMG 415"; b.font = &F_S; button(232, HEADER_H + 4, 84, 40, b, ex_bmg); }
+
+    { static const char * const l[6] = { "−10", "−1", "−0.1", "+0.1", "+1", "+10" };
+      static const screenFunc_t cb[6] = { ex_m10, ex_m1, ex_m01, ex_p01, ex_p1, ex_p10 };
+      for (uint8_t i = 0; i < 6; i++) { Btn b; b.label = l[i]; button(4 + i * 52, HEADER_H + 50, 48, 34, b, cb[i]); } }
+
+    canvas(0, HEADER_H + 88, 120, 34, C_BG);
+    text(10, 7, F_M, C_TEXT, C_BG, TR("方向", "Direction"));
+    { Btn b; b.label = TR("正常", "Normal"); b.enabled = !busy;
+      if (!qqs_settings.e_flip) { b.fg = C_ACCENT; b.border = C_ACCENT; } button(124, HEADER_H + 88, 94, 34, b, ex_norm); }
+    { Btn b; b.label = TR("相反", "Reversed"); b.enabled = !busy;
+      if (qqs_settings.e_flip) { b.fg = C_ACCENT; b.border = C_ACCENT; } button(222, HEADER_H + 88, 94, 34, b, ex_flip); }
+
+    canvas(0, HEADER_H + 126, TFT_WIDTH, 18, C_BG);
+    text(10, 1, F_S, C_WARN, C_BG, TR("先退料到料管全空，並取下 PTFE 管", "Unload fully, take the PTFE tube off first"));
+
+    { Btn b; b.icon = &qqs_i18_chevrons_down; b.label = TR("擠出 10 mm", "Extrude 10 mm"); b.enabled = !busy; button(4, 180, 154, 56, b, ex_t10); }
+    { Btn b; b.icon = &qqs_i18_chevrons_down; b.label = TR("擠出 100 mm", "Extrude 100 mm"); b.enabled = !busy; button(162, 180, 154, 56, b, ex_t100); }
+  }
+  static void go_extruder() { ui.goto_screen(extruder_screen); }
+
   static void pr_n5()   { qqs_settings.test_count = 5;  redraw(); }
   static void pr_n10()  { qqs_settings.test_count = 10; redraw(); }
   static void pr_oneway() { qqs_settings.one_way_approach ^= 1; redraw(); }
@@ -939,10 +1006,8 @@ namespace qqs {
       if (sub) text(8, 20, F_S, C_DIM, C_BG, sub);
     };
 
-    label(0, TR("E 步數", "E steps"), f2(a, planner.settings.axis_steps_per_mm[E_AXIS]));
-    { static const char * const l[4] = { "−1", "−0.1", "+0.1", "+1" };
-      static const screenFunc_t cb[4] = { pr_em1, pr_em01, pr_ep01, pr_ep1 };
-      for (uint8_t i = 0; i < 4; i++) { Btn b; b.label = l[i]; button(124 + i * 49, y0, 45, 34, b, cb[i]); } }
+    label(0, TR("擠出機", "Extruder"), f2(a, planner.settings.axis_steps_per_mm[E_AXIS]));
+    { Btn b; b.label = TR("步數、方向、測試", "Steps, direction, test"); b.font = &F_S; button(124, y0, 192, 34, b, go_extruder); }
 
     label(1, TR("一致性測試", "Repeatability"), TR("每塔次數", "Tests per tower"));
     { Btn b; b.label = TR("5 次", "5x");  if (qqs_settings.test_count != 10) { b.fg = C_ACCENT; b.border = C_ACCENT; } button(124, y0 + pitch, 94, 34, b, pr_n5); }
