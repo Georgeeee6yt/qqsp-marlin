@@ -13,14 +13,14 @@
 | 項目 | 支援 |
 |---|---|
 | 主板 | FLSUN **HiSpeed V1.0**（STM32F103VE，MKS Robin mini 系） |
-| 馬達驅動 | **插拔式 TMC2209 模組**，standalone 模式（韌體設定為 `TMC2208_STANDALONE`，2208／2209 在 standalone 下方向和時序相同） |
+| 馬達驅動 | **插拔式 TMC220x 模組**（TMC2208 或 TMC2209），standalone 模式（韌體設定為 `TMC2208_STANDALONE`，2208／2209 在 standalone 下方向和時序相同） |
 | Wi-Fi | 主板上的 **MKS Wi-Fi 模組**（ESP8266）。測試機有裝；沒裝模組的情況沒有測過 |
 | 螢幕 | 原廠 320×240 觸控螢幕 |
 
 - **A4988 驅動的版本不能用**：A4988 跟 TMC 的馬達方向相反，刷了這個韌體按歸零時滑車會往下衝、撞到熱床。之後可能另外出 A4988 版。
-- 不確定是哪一種的話，打開底蓋看主板上的驅動模組：要是四個可以拔下來的 TMC2209 模組才是這個版本。
+- 不確定是哪一種的話，打開底蓋看主板上的驅動模組：要是四個可以拔下來的 TMC220x（2208／2209）模組才是這個版本。
 
-**Supported hardware (English)**: FLSUN QQ-S Pro with the **HiSpeed V1.0** board, **socketed TMC2209 drivers** (standalone) and the **MKS Wi-Fi (ESP8266) module**. Do **not** flash boards with A4988 drivers: their motor directions are reversed and homing would drive the carriages into the bed. Default extruder is a BMG (415 steps/mm, reversed); stock extruder users set 367 steps/mm and the direction under Settings → Machine → Extruder. The UI language can be switched to English (asked on first boot, or Settings → Features).
+**Supported hardware (English)**: FLSUN QQ-S Pro with the **HiSpeed V1.0** board, **socketed TMC220x drivers** (TMC2208 or TMC2209, standalone) and the **MKS Wi-Fi (ESP8266) module**. Do **not** flash boards with A4988 drivers: their motor directions are reversed and homing would drive the carriages into the bed. Default extruder is a BMG (415 steps/mm, reversed); stock extruder users set 367 steps/mm and the direction under Settings → Machine → Extruder. The UI language can be switched to English (asked on first boot, or Settings → Features).
 
 ## 功能
 
@@ -52,7 +52,7 @@
 ### 刷機順序
 
 **0. 刷之前**
-- 確認硬體符合上面「支援的硬體」（HiSpeed V1.0＋插拔式 TMC2209＋MKS Wi-Fi 模組）。
+- 確認硬體符合上面「支援的硬體」（HiSpeed V1.0＋插拔式 TMC220x＋MKS Wi-Fi 模組）。
 - 想留原廠設定的話，用 USB 連電腦（Pronterface 等）送 `M503`，把輸出存起來。
 - 準備一張 SD 卡（FAT32）。原廠韌體的 `Robin_mini.bin` 也留一份，要刷回去時用。
 
@@ -97,7 +97,7 @@
 
 Download from [Releases](https://github.com/Georgeeee6yt/qqsp-marlin/releases) (pre-releases; reports welcome). Use **v3.2.33** (English UI, extruder page; fixes v3.2.30's extruder test). v3.2.28 is Chinese only and has the BMG extruder direction built in.
 
-1. Check the hardware (HiSpeed V1.0, socketed TMC2209, MKS Wi-Fi module). Optionally save `M503` over USB, and keep the stock `Robin_mini.bin`.
+1. Check the hardware (HiSpeed V1.0, socketed TMC220x, MKS Wi-Fi module). Optionally save `M503` over USB, and keep the stock `Robin_mini.bin`.
 2. Put `Robin_mini.bin` in the SD card root (keep the name), power on and wait for the home screen. On "EEPROM mismatch" tap "Save as Default", then pick the language.
 3. **Before printing**: Settings → Machine → Extruder (stock extruder: "Stock 367", test 10 mm with the filament unloaded and the PTFE tube off, flip the direction if needed, Save); **Settings → Manual Cal with a sheet of paper** (the default height and tower offsets are the developer's machine, the nozzle may hit the bed otherwise); PID for hotend and bed.
 4. Wi-Fi module (optional): files from [qqsp-mks-wifi Releases](https://github.com/Georgeeee6yt/qqsp-mks-wifi/releases) to the SD root; Settings → Info → Wi-Fi → Module; every button needs two taps within 3 s. **Back Up Module first** (`ESPBAK.BIN`; it holds your Wi-Fi name and password in plain text, do not share it), then Update FW, then Update Web UI.
