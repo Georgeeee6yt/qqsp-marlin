@@ -33,8 +33,15 @@
 /**
  * M500: Store settings in EEPROM
  */
+#if ENABLED(QQS_UI)
+  extern uint8_t qqs_save_seq; extern bool qqs_save_ok;   // v3.2.31: the UI's Save button reports the real result
+#endif
 void GcodeSuite::M500() {
-  (void)settings.save();
+  #if ENABLED(QQS_UI)
+    qqs_save_ok = settings.save(); qqs_save_seq++;
+  #else
+    (void)settings.save();
+  #endif
 }
 
 /**

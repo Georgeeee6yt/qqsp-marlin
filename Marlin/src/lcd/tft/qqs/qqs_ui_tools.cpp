@@ -28,6 +28,27 @@
   #include "../../../libs/buzzer.h"
 #endif
 
+#include "../../../MarlinCore.h"
+
+uint8_t qqs_save_seq; bool qqs_save_ok;   // set by M500 (v3.2.31)
+
+// Extruder page test (v3.2.31): one E-only segment at the carriages' current place, buffered directly so that the
+// flow percentage, volumetric mode and the G-code E mode do not touch it; cold extrusion only while it is buffered.
+bool qqs_e_dry_move(const float mm, const feedRate_t fr) {
+  abce_pos_t t = planner.get_axis_positions_mm();
+  t.e += mm;
+  const float ef = planner.e_factor[active_extruder];
+  planner.e_factor[active_extruder] = 1.0f;
+  #if ENABLED(PREVENT_COLD_EXTRUSION)
+    const bool cold = thermalManager.allow_cold_extrude;
+    thermalManager.allow_cold_extrude = true;
+  #endif
+  const bool ok = planner.buffer_segment(t, fr, active_extruder);
+  TERN_(PREVENT_COLD_EXTRUSION, thermalManager.allow_cold_extrude = cold);
+  planner.e_factor[active_extruder] = ef;
+  return ok;
+}
+
 namespace qqs {
 
   static bool queue_idle() { return !queue.has_commands_queued() && !planner.has_blocks_queued(); }
@@ -679,16 +700,27 @@ namespace qqs {
     #endif
     redraw();
   }
-  void save_feedback_poll() { if (save_fb_ms && ELAPSED(millis(), save_fb_ms + 2000)) { save_fb_ms = 0; redraw(); } }
+  // v3.2.31: Save goes through the queue (after anything just injected: M92, M412, ...) and the button waits for
+  // M500's own result (settings.save()), instead of reporting "queued" as "saved".
+  static bool save_waiting = false; static uint8_t save_seq0; static millis_t save_wait_ms;
+  static void save_queued() {
+    if (!run("M500")) { save_feedback(false); return; }
+    save_waiting = true; save_seq0 = qqs_save_seq; save_wait_ms = millis(); redraw();
+  }
+  void save_feedback_poll() {
+    if (save_waiting && qqs_save_seq != save_seq0) { save_waiting = false; save_feedback(qqs_save_ok); }
+    else if (save_waiting && ELAPSED(millis(), save_wait_ms + 10000)) { save_waiting = false; save_feedback(false); }
+    if (save_fb_ms && ELAPSED(millis(), save_fb_ms + 2000)) { save_fb_ms = 0; redraw(); }
+  }
   void save_button(const int16_t x, const int16_t y, const int16_t w, const int16_t h, screenFunc_t cb, const bool enabled) {
     Btn b; b.bg = C_BAR; b.enabled = enabled;
-    if (save_fb_ms) { b.label = save_fb_ok ? TR("已存", "Saved") : TR("失敗", "Failed"); b.fg = b.border = save_fb_ok ? C_OK : C_STOP; }
+    if (save_waiting) { b.label = "…"; b.fg = b.border = C_DIM; b.enabled = false; }
+    else if (save_fb_ms) { b.label = save_fb_ok ? TR("已存", "Saved") : TR("失敗", "Failed"); b.fg = b.border = save_fb_ok ? C_OK : C_STOP; }
     else            { b.label = TR("存檔", "Save"); b.fg = b.border = C_ACCENT; }
     button(x, y, w, h, b, cb);
   }
 
-  // M500 through the queue, so it runs after anything just injected (M92, M412, ...)
-  static void hdr_save() { save_feedback(run("M500")); }
+  static void hdr_save() { save_queued(); }
   static void header_save(const char *title, screenFunc_t back, const bool can_save = true) {
     header(title, back);
     save_button(258, 3, 58, HEADER_H - 7, hdr_save, can_save);
@@ -766,7 +798,7 @@ namespace qqs {
   static void pid_hot() { pid_start(false); }
   static void pid_bed() { pid_start(true); }
   static void pid_stop() { wait_for_heatup = false; pid_stopped = true; ui.set_status(TR("已停止調校", "Tuning stopped")); redraw(); }
-  static void pid_ask_save() { pid_ask = false; save_feedback(run("M500")); }
+  static void pid_ask_save() { pid_ask = false; save_queued(); }
   static void pid_ask_no()   { pid_ask = false; ui.set_status(TR("沒存檔：重開機後回到舊值", "Not saved: old values after reboot")); redraw(); }
 
   // Right of the picture. Tuning: temperature, heater output, cycle, curve. Otherwise: the PID values.
@@ -913,7 +945,9 @@ namespace qqs {
   // -------------------------------------------------------------------------
 
   static void params_screen();
+  static bool ex_busy();
   static void ex_steps(const float v) {
+    if (ex_busy()) return;
     char cmd[32], a[16];
     sprintf_P(cmd, PSTR("M92 E%s"), f2(a, constrain(v, 50.0f, 2000.0f)));
     run(cmd);
@@ -928,7 +962,13 @@ namespace qqs {
   static void ex_p10()  { ex_add(+10); }
   static void ex_stock() { ex_steps(367); }   // FLSUN stock extruder (Marlin's QQS-Pro example)
   static void ex_bmg()   { ex_steps(415); }   // BMG / BMG Plus clone, 3:1
-  static bool ex_busy() { return planner.has_blocks_queued() || queue.has_commands_queued(); }
+  // v3.2.31 (GPT review E01/E02): the test is one E move buffered here, not G-code: 100 % flow (no M221 or
+  // volumetric factor), cold extrusion allowed only while it is buffered, E mode / feedrate / logical E untouched
+  // (the planner's E is put back when it ends or is stopped). Every control waits for it.
+  static bool ex_running = false;
+  static bool ex_busy() {
+    return ex_running || planner.busy() || queue.has_commands_queued() || printingIsActive() || printingIsPaused();
+  }
   static void ex_dir(const uint8_t flip) {
     if (ex_busy()) return;
     qqs_settings.e_flip = flip;
@@ -937,10 +977,19 @@ namespace qqs {
   }
   static void ex_norm() { ex_dir(0); }
   static void ex_flip() { ex_dir(1); }
+  static void ex_end() {               // planner idle: logical E was never moved, give the planner its old E back
+    planner.set_e_position_mm(current_position.e);
+    ex_running = false;
+    redraw();
+  }
   static void ex_test(const uint16_t mm) {
-    char cmd[64];
-    sprintf_P(cmd, PSTR("M302 P1\nM83\nG1 E%u F300\nM82\nM302 P0"), mm);   // 5 mm/s
-    run(cmd);
+    if (ex_busy()) return;
+    ex_running = qqs_e_dry_move(mm, 5);   // 5 mm/s
+    redraw();
+  }
+  static void ex_stop() {
+    if (!ex_running) return;
+    planner.quick_stop();              // ex_end() follows from the screen once the stepper is idle
     redraw();
   }
   static void ex_t10()  { ex_test(10); }
@@ -951,22 +1000,23 @@ namespace qqs {
     static bool was_busy = false;
     ui.defer_status_screen();
     save_feedback_poll();
+    if (ex_running && !planner.busy()) ex_end();
     const bool busy = ex_busy();
     if (busy != was_busy) { was_busy = busy; redraw(); }
     if (!live(next_ms, 1000)) return;
 
     touch.clear();
-    header_save(TR("擠出機", "Extruder"), []{ ui.goto_screen(params_screen); });
+    header_save(TR("擠出機", "Extruder"), []{ if (!ex_running) ui.goto_screen(params_screen); }, !busy);
     char a[16];
     canvas(0, HEADER_H, 140, 48, C_BG);
     text(10, 2, F_S, C_MUTED, C_BG, TR("每 mm 步數", "Steps per mm"));
     text(10, 18, F_L, C_TEXT, C_BG, f2(a, planner.settings.axis_steps_per_mm[E_AXIS]));
-    { Btn b; b.label = TR("原廠 367", "Stock 367"); b.font = &F_S; button(144, HEADER_H + 4, 84, 40, b, ex_stock); }
-    { Btn b; b.label = "BMG 415"; b.font = &F_S; button(232, HEADER_H + 4, 84, 40, b, ex_bmg); }
+    { Btn b; b.label = TR("原廠 367", "Stock 367"); b.font = &F_S; b.enabled = !busy; button(144, HEADER_H + 4, 84, 40, b, ex_stock); }
+    { Btn b; b.label = "BMG 415"; b.font = &F_S; b.enabled = !busy; button(232, HEADER_H + 4, 84, 40, b, ex_bmg); }
 
     { static const char * const l[6] = { "−10", "−1", "−0.1", "+0.1", "+1", "+10" };
       static const screenFunc_t cb[6] = { ex_m10, ex_m1, ex_m01, ex_p01, ex_p1, ex_p10 };
-      for (uint8_t i = 0; i < 6; i++) { Btn b; b.label = l[i]; button(4 + i * 52, HEADER_H + 50, 48, 34, b, cb[i]); } }
+      for (uint8_t i = 0; i < 6; i++) { Btn b; b.label = l[i]; b.enabled = !busy; button(4 + i * 52, HEADER_H + 50, 48, 34, b, cb[i]); } }
 
     canvas(0, HEADER_H + 88, 120, 34, C_BG);
     text(10, 7, F_M, C_TEXT, C_BG, TR("方向", "Direction"));
@@ -978,8 +1028,11 @@ namespace qqs {
     canvas(0, HEADER_H + 126, TFT_WIDTH, 18, C_BG);
     text(10, 1, F_S, C_WARN, C_BG, TR("先退料到料管全空，並取下 PTFE 管", "Unload fully, take the PTFE tube off first"));
 
-    { Btn b; b.icon = &qqs_i18_chevrons_down; b.label = TR("擠出 10 mm", "Extrude 10 mm"); b.enabled = !busy; button(4, 180, 154, 56, b, ex_t10); }
-    { Btn b; b.icon = &qqs_i18_chevrons_down; b.label = TR("擠出 100 mm", "Extrude 100 mm"); b.enabled = !busy; button(162, 180, 154, 56, b, ex_t100); }
+    if (ex_running) { Btn b; b.label = TR("停止", "Stop"); b.fg = b.border = C_STOP; button(4, 180, 312, 56, b, ex_stop); }
+    else {
+      { Btn b; b.icon = &qqs_i18_chevrons_down; b.label = TR("擠出 10 mm", "Extrude 10 mm"); b.enabled = !busy; button(4, 180, 154, 56, b, ex_t10); }
+      { Btn b; b.icon = &qqs_i18_chevrons_down; b.label = TR("擠出 100 mm", "Extrude 100 mm"); b.enabled = !busy; button(162, 180, 154, 56, b, ex_t100); }
+    }
   }
   static void go_extruder() { ui.goto_screen(extruder_screen); }
 
@@ -1000,8 +1053,8 @@ namespace qqs {
     header_save(TR("機器參數", "Machine"), go_settings);
     char v[24], a[16];
     constexpr int16_t y0 = HEADER_H + 4, pitch = 41;
-    auto label = [&](const uint8_t r, const char *t, const char *sub) {
-      canvas(0, y0 + r * pitch, 120, 36, C_BG);
+    auto label = [&](const uint8_t r, const char *t, const char *sub, const int16_t w = 120) {   // w: up to the row's first control
+      canvas(0, y0 + r * pitch, w, 36, C_BG);
       text(8, sub ? 0 : 7, F_M, C_TEXT, C_BG, t);
       if (sub) text(8, 20, F_S, C_DIM, C_BG, sub);
     };
@@ -1013,17 +1066,17 @@ namespace qqs {
     { Btn b; b.label = TR("5 次", "5x");  if (qqs_settings.test_count != 10) { b.fg = C_ACCENT; b.border = C_ACCENT; } button(124, y0 + pitch, 94, 34, b, pr_n5); }
     { Btn b; b.label = TR("10 次", "10x"); if (qqs_settings.test_count == 10) { b.fg = C_ACCENT; b.border = C_ACCENT; } button(222, y0 + pitch, 94, 34, b, pr_n10); }
 
-    label(2, TR("從上往下逼近", "Approach from above"), TR("往上先多抬 0.2", "Lift 0.2 extra first"));
+    label(2, TR("從上往下逼近", "Approach from above"), TR("往上先多抬 0.2", "Lift 0.2 extra first"), 248);
     pill(252, y0 + 2 * pitch + 1, qqs_settings.one_way_approach, pr_oneway);
 
-    label(3, TR("到溫穩定等待", "Settle at temp"), TR("校準開始前", "Before calibration"));
+    label(3, TR("到溫穩定等待", "Settle at temp"), TR("校準開始前", "Before calibration"), 156);
     { Btn b; b.label = "−"; button(160, y0 + 3 * pitch, 44, 34, b, pr_soakm); }
     canvas(204, y0 + 3 * pitch, 64, 34, C_BG);
     sprintf_P(v, TR("%u 分", "%u min"), qqs_settings.soak_minutes);
     text_c(0, 7, 64, F_M, C_TEXT, C_BG, v);
     { Btn b; b.label = "+"; button(272, y0 + 3 * pitch, 44, 34, b, pr_soakp); }
 
-    label(4, TR("顯示兩次相差", "Show the difference"), TR("重新歸零再量後", "After re-homing"));
+    label(4, TR("顯示兩次相差", "Show the difference"), TR("重新歸零再量後", "After re-homing"), 248);
     pill(252, y0 + 4 * pitch + 1, qqs_settings.show_remeasure_diff, pr_diff);
   }
 

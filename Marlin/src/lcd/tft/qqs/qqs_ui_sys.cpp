@@ -18,6 +18,8 @@
 #include "../touch.h"
 #include "../../../module/temperature.h"
 #include "../../../module/settings.h"
+#include "../../../module/planner.h"
+#include "../../../module/stepper.h"
 #include "../../../feature/bedlevel/bedlevel.h"
 #include "../../../gcode/queue.h"
 #include "../../../module/printcounter.h"
@@ -293,6 +295,11 @@ namespace qqs {
   }
 
   void sys_poll() {
+    // v3.2.31 (GPT review E03): the E direction can change outside the extruder page (M501 / M502 / settings load):
+    // rewrite the DIR pins once the planner is idle. The direction bits stay as they are, only the pin level follows.
+    static uint8_t e_flip_pins = 0xFF;
+    if (qqs_settings.e_flip != e_flip_pins && !planner.busy()) { e_flip_pins = qqs_settings.e_flip; stepper.set_directions(); }
+
     static bool lang_done = false;
     if (!lang_done && ui.on_status_screen() && !wait_for_user) {
       lang_done = true;
@@ -354,6 +361,7 @@ namespace qqs {
 
   static void ee_save() {
     const bool ok = settings.init_eeprom();
+    if (ok) ee_err = 0;                  // v3.2.31: defaults saved, so the language pick that follows is saved too
     ui.set_status(ok ? TR("已存成預設", "Saved as default") : TR("存檔失敗", "Save failed"));
     ui.return_to_status();
   }
