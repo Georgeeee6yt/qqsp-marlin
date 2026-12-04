@@ -989,9 +989,12 @@ namespace qqs {
   }
   static void ex_stop() {
     if (!ex_running) return;
-    planner.quick_stop();              // ex_end() follows from the screen once the stepper is idle
+    planner.quick_stop();              // ex_end() follows from ex_poll() once the stepper is idle
     redraw();
   }
+  // v3.2.32: the clean-up runs from tft_idle (sys_poll), not from the page, so it happens even if another screen
+  // took over; Back on the page stops the test and leaves.
+  void ex_poll() { if (ex_running && !planner.busy()) ex_end(); }
   static void ex_t10()  { ex_test(10); }
   static void ex_t100() { ex_test(100); }
 
@@ -1000,13 +1003,12 @@ namespace qqs {
     static bool was_busy = false;
     ui.defer_status_screen();
     save_feedback_poll();
-    if (ex_running && !planner.busy()) ex_end();
     const bool busy = ex_busy();
     if (busy != was_busy) { was_busy = busy; redraw(); }
     if (!live(next_ms, 1000)) return;
 
     touch.clear();
-    header_save(TR("擠出機", "Extruder"), []{ if (!ex_running) ui.goto_screen(params_screen); }, !busy);
+    header_save(TR("擠出機", "Extruder"), []{ ex_stop(); ui.goto_screen(params_screen); }, !busy);
     char a[16];
     canvas(0, HEADER_H, 140, 48, C_BG);
     text(10, 2, F_S, C_MUTED, C_BG, TR("每 mm 步數", "Steps per mm"));

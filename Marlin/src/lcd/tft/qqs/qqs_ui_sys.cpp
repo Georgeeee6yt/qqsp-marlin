@@ -297,6 +297,7 @@ namespace qqs {
   void sys_poll() {
     // v3.2.31 (GPT review E03): the E direction can change outside the extruder page (M501 / M502 / settings load):
     // rewrite the DIR pins once the planner is idle. The direction bits stay as they are, only the pin level follows.
+    ex_poll();                           // v3.2.32: extruder-page test clean-up, whatever screen is up
     static uint8_t e_flip_pins = 0xFF;
     if (qqs_settings.e_flip != e_flip_pins && !planner.busy()) { e_flip_pins = qqs_settings.e_flip; stepper.set_directions(); }
 
