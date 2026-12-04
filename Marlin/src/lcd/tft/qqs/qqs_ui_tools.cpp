@@ -72,14 +72,14 @@ namespace qqs {
   static void zo_p10() { zo_add(+0.10f); }
   static void zo_center() {
     if (run(all_axes_homed() ? "G1 Z5 F3000\nG1 X0 Y0 F4800\nG1 Z0 F300" : "G28\nG1 Z5 F3000\nG1 X0 Y0 F4800\nG1 Z0 F300"))
-      ui.set_status("到中心 Z0：紙放噴嘴下試拉");
+      ui.set_status(TR("到中心 Z0：紙放噴嘴下試拉", "Center Z0: paper under nozzle"));
     redraw();
   }
-  static void zo_lift() { if (run("G1 Z10 F600")) ui.set_status("抬到 Z10"); redraw(); }
+  static void zo_lift() { if (run("G1 Z10 F600")) ui.set_status(TR("抬到 Z10", "Lift to Z10")); redraw(); }
   static void zo_save() {
-    if (!inject_free()) { ui.set_status("忙碌中，請稍候"); redraw(); return; }
+    if (!inject_free()) { ui.set_status(TR("忙碌中，請稍候", "Busy, please wait")); redraw(); return; }
     zo_flush(true);
-    ui.set_status("第一層偏移已存檔");
+    ui.set_status(TR("第一層偏移已存檔", "First-layer offset saved"));
     redraw();
   }
 
@@ -90,26 +90,26 @@ namespace qqs {
     if (!live(next_ms, 500)) return;
 
     touch.clear();
-    header("Z 偏移", go_settings);
+    header(TR("Z 偏移", "Z Offset"), go_settings);
     canvas(0, HEADER_H, TFT_WIDTH, 92, C_BG);
     char v[24], a[16];
     const float shown = qqs_settings.layer_offset + zo_pending;
     text_c(0, 0, TFT_WIDTH, F_XL, shown == 0 ? C_TEXT : C_ACCENT, C_BG, s2(v, shown));
-    text_c(0, 48, TFT_WIDTH, F_S, C_MUTED, C_BG, "第一層偏移（mm）　正值＝噴頭抬高、第一層變厚");
-    sprintf_P(v, PSTR("高度 H %s"), f2(a, delta_height - zo_pending));
+    text_c(0, 48, TFT_WIDTH, F_S, C_MUTED, C_BG, TR("第一層偏移（mm）　正值＝噴頭抬高、第一層變厚", "First-layer offset (mm)  + = nozzle up, thicker"));
+    sprintf_P(v, TR("高度 H %s", "Height H %s"), f2(a, delta_height - zo_pending));
     text_c(0, 68, TFT_WIDTH, F_S, C_DIM, C_BG, v);
 
     static const char * const lab[6] = { "−0.1", "−0.05", "−0.01", "+0.01", "+0.05", "+0.1" };
     static const screenFunc_t cb[6] = { zo_m10, zo_m05, zo_m01, zo_p01, zo_p05, zo_p10 };
     for (uint8_t i = 0; i < 6; i++) { Btn b; b.label = lab[i]; button(4 + i * 53, 128, 49, 48, b, cb[i]); }
 
-    { Btn b; b.icon = &qqs_i18_focus_centered; b.label = "到中心 Z0"; b.enabled = !job_active(); button(4, 182, 120, 54, b, zo_center); }
-    { Btn b; b.icon = &qqs_i18_arrow_bar_up;   b.label = "抬起";      b.enabled = !job_active(); button(128, 182, 84, 54, b, zo_lift); }
-    { Btn b; b.icon = &qqs_i18_device_floppy;  b.label = "存檔"; b.fg = C_OK; b.border = C_OK; button(216, 182, 100, 54, b, zo_save); }
+    { Btn b; b.icon = &qqs_i18_focus_centered; b.label = TR("到中心 Z0", "Center Z0"); b.enabled = !job_active(); button(4, 182, 120, 54, b, zo_center); }
+    { Btn b; b.icon = &qqs_i18_arrow_bar_up;   b.label = TR("抬起", "Lift");      b.enabled = !job_active(); button(128, 182, 84, 54, b, zo_lift); }
+    { Btn b; b.icon = &qqs_i18_device_floppy;  b.label = TR("存檔", "Save"); b.fg = C_OK; b.border = C_OK; button(216, 182, 100, 54, b, zo_save); }
   }
 
   void go_zoff() {
-    if (job_active()) { ui.set_status("列印中請用列印畫面的 Z 微調"); redraw(); return; }
+    if (job_active()) { ui.set_status(TR("列印中請用列印畫面的 Z 微調", "Printing: use Z adjust instead")); redraw(); return; }
     zo_pending = 0;
     ui.goto_screen(zoff_screen);
   }
@@ -126,7 +126,7 @@ namespace qqs {
     sprintf_P(cmd, PSTR("M2003 D%s S N"), f2(a, bsp_total));
     if (!run(cmd)) return;
     char v[40];
-    sprintf_P(v, PSTR("已存：第一層偏移 %s"), s2(a, qqs_settings.layer_offset + bsp_total));
+    sprintf_P(v, TR("已存：第一層偏移 %s", "Saved: first-layer offset %s"), s2(a, qqs_settings.layer_offset + bsp_total));
     ui.set_status(v);
     ui.return_to_status();
   }
@@ -137,18 +137,18 @@ namespace qqs {
     if (!live(next_ms, 60000)) return;
     touch.clear();
     tft.fill(0, 0, TFT_WIDTH, TFT_HEIGHT, C_BG);   // entered from the status screen without a clear
-    header("Z 微調", bsp_no);
+    header(TR("Z 微調", "Z adjust"), bsp_no);
     canvas(0, HEADER_H, TFT_WIDTH, 116, C_BG);
     char v[48], a[16], b[16];
-    sprintf_P(v, PSTR("這次 Z 微調 %s"), s2(a, bsp_total));   // drawn with F_L
+    sprintf_P(v, TR("這次 Z 微調 %s", "Z adjust this print %s"), s2(a, bsp_total));   // drawn with F_L
     text_c(0, 10, TFT_WIDTH, F_L, C_TEXT, C_BG, v);
-    text_c(0, 48, TFT_WIDTH, F_M, C_TEXT, C_BG, "要存成之後的預設嗎？");
-    sprintf_P(v, PSTR("第一層偏移 %s → %s"), s2(a, qqs_settings.layer_offset), s2(b, qqs_settings.layer_offset + bsp_total));
+    text_c(0, 48, TFT_WIDTH, F_M, C_TEXT, C_BG, TR("要存成之後的預設嗎？", "Keep it as default?"));
+    sprintf_P(v, TR("第一層偏移 %s → %s", "First-layer offset %s → %s"), s2(a, qqs_settings.layer_offset), s2(b, qqs_settings.layer_offset + bsp_total));
     text_c(0, 76, TFT_WIDTH, F_S, C_MUTED, C_BG, v);
-    text_c(0, 94, TFT_WIDTH, F_S, C_DIM, C_BG, "不存的話，下次列印還是原本的高度。");
-    Btn n; n.icon = &qqs_i28_x; n.label = "不用";
+    if (QQS_DEV) text_c(0, 94, TFT_WIDTH, F_S, C_DIM, C_BG, TR("不存的話，下次列印還是原本的高度。", "If not, the next print uses the old height."));
+    Btn n; n.icon = &qqs_i28_x; n.label = TR("不用", "No");
     button(4, 154, 154, 82, n, bsp_no);
-    Btn y; y.icon = &qqs_i28_device_floppy; y.label = "存"; y.fg = C_OK; y.border = C_OK;
+    Btn y; y.icon = &qqs_i28_device_floppy; y.label = TR("存", "Save"); y.fg = C_OK; y.border = C_OK;
     button(162, 154, 154, 82, y, bsp_yes);
   }
 
@@ -166,7 +166,7 @@ namespace qqs {
 
   void info_tabs(const uint8_t tab) {
     canvas(0, HEADER_H, TFT_WIDTH, 32, C_BG);
-    static const char * const lab[3] = { "機器資訊", "感測器", "Wi-Fi" };
+    const char * const lab[3] = { TR("機器資訊", "Info"), TR("感測器", "Sensors"), "Wi-Fi" };
     static const screenFunc_t cb[3] = { go_info, go_sensors, go_wifi };
     for (uint8_t i = 0; i < 3; i++) {
       Btn b; b.label = lab[i];
@@ -209,7 +209,7 @@ namespace qqs {
   }
 
   static void sn_clear() { for (uint8_t i = 0; i < 4; i++) sn_count[i] = 0; redraw(); }
-  static void sn_probe_toggle() { qqs_settings.probe_installed ^= 1; ui.set_status("要保留請到設定頁按存檔"); redraw(); }
+  static void sn_probe_toggle() { qqs_settings.probe_installed ^= 1; if (QQS_DEV) ui.set_status(TR("要保留請到設定頁按存檔", "Save in Settings to keep it")); redraw(); }
   static void sn_rep() { rep.done = false; ui.goto_screen(rep_screen); }
 
   static void sensor_screen() {
@@ -218,10 +218,10 @@ namespace qqs {
     if (!live(next_ms, 1000)) return;
 
     touch.clear();
-    header("機器資訊", go_settings);
+    header(TR("機器資訊", "Info"), go_settings);
     info_tabs(1);
 
-    static const char * const name[4] = { "X 塔", "Y 塔", "Z 塔", "探頭" };
+    const char * const name[4] = { TR("X 塔", "X tower"), TR("Y 塔", "Y tower"), TR("Z 塔", "Z tower"), TR("探頭", "Probe") };
     for (uint8_t i = 0; i < 4; i++) {
       const int16_t x = 4 + i * 79, y = HEADER_H + 36, w = 75, h = 84;
       const bool probe = i == 3, absent = probe && !qqs_settings.probe_installed, on = sn_state[i];
@@ -234,29 +234,29 @@ namespace qqs {
       else frame(0, 0, w, h, on ? C_OK : C_BORDER);
       text_c(0, 4, w, F_M, absent ? C_MUTED : C_TEXT, bg, name[i]);
       if (absent) {
-        text_c(0, 30, w, F_S, C_DIM, bg, "未安裝");
-        text_c(0, 48, w, F_S, C_DIM, bg, on ? "（觸發）" : "（未觸發）");
-        text_c(0, 64, w, F_S, C_DIM, bg, "點一下切換");
+        text_c(0, 30, w, F_S, C_DIM, bg, TR("未安裝", "Not installed"));
+        text_c(0, 48, w, F_S, C_DIM, bg, on ? TR("（觸發）", "(triggered)") : TR("（未觸發）", "(open)"));
+        text_c(0, 64, w, F_S, C_DIM, bg, TR("點一下切換", "Tap to toggle"));
       }
       else {
-        text_c(0, 30, w, F_M, on ? C_OK : C_MUTED, bg, on ? "觸發" : "未觸發");
-        char c[16]; sprintf_P(c, PSTR("次數 %u"), sn_count[i]);
+        text_c(0, 30, w, F_M, on ? C_OK : C_MUTED, bg, on ? TR("觸發", "Triggered") : TR("未觸發", "Open"));
+        char c[16]; sprintf_P(c, TR("次數 %u", "Count %u"), sn_count[i]);
         text_c(0, 60, w, F_S, C_MUTED, bg, c);
       }
       if (probe) touch.add_control(BUTTON, x, y, w, h, (intptr_t)sn_probe_toggle);
     }
 
     canvas(0, HEADER_H + 122, TFT_WIDTH, 22, C_BG);
-    text_c(0, 2, TFT_WIDTH, F_S, C_MUTED, C_BG, "馬達已放鬆，可手推滑車。推一次跳很多次＝彈跳。");
+    if (QQS_DEV) text_c(0, 2, TFT_WIDTH, F_S, C_MUTED, C_BG, TR("馬達已放鬆，可手推滑車。推一次跳很多次＝彈跳。", "Motors off; push by hand. Multi-count = bounce."));
 
-    Btn c; c.icon = &qqs_i18_restore; c.label = "次數歸零";
+    Btn c; c.icon = &qqs_i18_restore; c.label = TR("次數歸零", "Reset counts");
     button(4, 180, 154, 56, c, sn_clear);
-    Btn t; t.icon = &qqs_i18_chart_line; t.label = "一致性測試"; t.fg = C_ACCENT; t.border = C_ACCENT;
+    Btn t; t.icon = &qqs_i18_chart_line; t.label = TR("一致性測試", "Repeatability"); t.fg = C_ACCENT; t.border = C_ACCENT;
     button(162, 180, 154, 56, t, sn_rep);
   }
 
   void go_sensors() {
-    if (job_active()) { ui.set_status("列印中不能開感測器頁"); redraw(); return; }
+    if (job_active()) { ui.set_status(TR("列印中不能開感測器頁", "Not while printing")); redraw(); return; }
     if (!run("M84")) return;           // steppers off so the carriages can be pushed by hand
     set_all_unhomed();                 // and they must be homed again before moving
     for (uint8_t i = 0; i < 4; i++) { sn_count[i] = 0; sn_state[i] = sn_read(i); }
@@ -280,54 +280,54 @@ namespace qqs {
     if (!live(next_ms, 500)) return;
 
     touch.clear();
-    header("限位一致性測試", rep_back);
+    header(TR("限位一致性測試", "Endstop Repeatability"), rep_back);
     canvas(0, HEADER_H, TFT_WIDTH, 144, C_BG);
     char v[64], a[16];
 
     if (!rep.running && !rep.done) {
-      text(10, 6,  F_S, C_TEXT, C_BG, "先歸零。每個塔：滑車往下 5 mm，再以 4.5 mm/s");
-      text(10, 24, F_S, C_TEXT, C_BG, "（歸零最後一段的速度）往上碰開關，重複幾次。");
-      text(10, 50, F_S, C_MUTED, C_BG, "≤ 0.02 綠　0.02–0.04 黃　> 0.04 紅");
-      text(10, 68, F_S, C_MUTED, C_BG, "同方向一直偏＝固定鬆動；忽高忽低＝開關或彈跳。");
-      text(10, 98, F_M, C_TEXT, C_BG, "每塔次數");
-      Btn b5;  b5.label = "5 次";   if (qqs_settings.test_count != 10) { b5.fg = C_ACCENT; b5.border = C_ACCENT; }
+      if (QQS_DEV) text(10, 6,  F_S, C_TEXT, C_BG, TR("先歸零。每個塔：滑車往下 5 mm，再以 4.5 mm/s", "Homes first. Each tower: down 5 mm, then 4.5 mm/s"));
+      if (QQS_DEV) text(10, 24, F_S, C_TEXT, C_BG, TR("（歸零最後一段的速度）往上碰開關，重複幾次。", "(last homing speed) up to the switch, repeated."));
+      text(10, 50, F_S, C_MUTED, C_BG, TR("≤ 0.02 綠　0.02–0.04 黃　> 0.04 紅", "≤ 0.02 green  0.02–0.04 yellow  > 0.04 red"));
+      text(10, 68, F_S, C_MUTED, C_BG, TR("同方向一直偏＝固定鬆動；忽高忽低＝開關或彈跳。", "Drifts one way = loose; jumps = switch or bounce."));
+      text(10, 98, F_M, C_TEXT, C_BG, TR("每塔次數", "Tests per tower"));
+      Btn b5;  b5.label = TR("5 次", "5x");   if (qqs_settings.test_count != 10) { b5.fg = C_ACCENT; b5.border = C_ACCENT; }
       button(110, HEADER_H + 90, 90, 40, b5, rep_n5);
-      Btn b10; b10.label = "10 次"; if (qqs_settings.test_count == 10) { b10.fg = C_ACCENT; b10.border = C_ACCENT; }
+      Btn b10; b10.label = TR("10 次", "10x"); if (qqs_settings.test_count == 10) { b10.fg = C_ACCENT; b10.border = C_ACCENT; }
       button(206, HEADER_H + 90, 90, 40, b10, rep_n10);
-      Btn s; s.icon = &qqs_i28_player_play; s.label = "開始"; s.fg = C_ACCENT; s.border = C_ACCENT;
+      Btn s; s.icon = &qqs_i28_player_play; s.label = TR("開始", "Start"); s.fg = C_ACCENT; s.border = C_ACCENT;
       button(4, 180, 312, 56, s, rep_start);
       return;
     }
 
     // Results (partial while running)
-    static const char * const tn[3] = { "X 塔", "Y 塔", "Z 塔" };
+    const char * const tn[3] = { TR("X 塔", "X tower"), TR("Y 塔", "Y tower"), TR("Z 塔", "Z tower") };
     for (uint8_t t = 0; t < 3; t++) {
       const int16_t y = 6 + t * 44;
       text(10, y, F_M, C_TEXT, C_BG, tn[t]);
       const bool have = rep.done || (rep.running && (t < rep.tower));
       if (!have) {
         if (rep.running && t == rep.tower) {
-          sprintf_P(v, PSTR("測試中… 第 %u/%u 次"), _MAX(rep.sample, uint8_t(1)), rep.n);
+          sprintf_P(v, TR("測試中… 第 %u/%u 次", "Testing… %u/%u"), _MAX(rep.sample, uint8_t(1)), rep.n);
           text(70, y + 2, F_S, C_WARN, C_BG, v);
         }
-        else text(70, y + 2, F_S, C_DIM, C_BG, "等待中");
+        else text(70, y + 2, F_S, C_DIM, C_BG, TR("等待中", "Waiting"));
         continue;
       }
       const float r = rep_range(t), d = rep_drift(t);
       const uint16_t col = r <= 0.02f ? C_OK : (r <= 0.04f ? C_WARN : C_STOP);
-      sprintf_P(v, PSTR("範圍 %s mm"), f3(a, r));
+      sprintf_P(v, TR("範圍 %s mm", "Range %s mm"), f3(a, r));
       text(70, y, F_M, col, C_BG, v);
-      const char *diag = r <= 0.02f ? "穩定" : (ABS(d) > 0.6f * r ? "一直往同方向偏：檢查固定、皮帶" : "忽高忽低：開關品質或彈跳");
+      const char *diag = r <= 0.02f ? TR("穩定", "Stable") : (ABS(d) > 0.6f * r ? TR("一直往同方向偏：檢查固定、皮帶", "Drifts one way: check mounts, belts") : TR("忽高忽低：開關品質或彈跳", "Jumps: switch quality or bounce"));
       text(70, y + 22, F_S, r <= 0.02f ? C_MUTED : col, C_BG, diag);
     }
 
     if (rep.running) {
-      Btn s; s.icon = &qqs_i28_player_stop; s.label = rep.abort ? "停止中…" : "停止"; s.fg = C_STOP; s.border = C_STOP; s.enabled = !rep.abort;
+      Btn s; s.icon = &qqs_i28_player_stop; s.label = rep.abort ? TR("停止中…", "Stop…") : TR("停止", "Stop"); s.fg = C_STOP; s.border = C_STOP; s.enabled = !rep.abort;
       button(4, 180, 312, 56, s, rep_stop);
     }
     else {
-      Btn again; again.icon = &qqs_i28_restore; again.label = "再測一次"; button(4, 180, 154, 56, again, rep_start);
-      Btn back;  back.icon = &qqs_i28_check;    back.label = "完成";    button(162, 180, 154, 56, back, rep_back);
+      Btn again; again.icon = &qqs_i28_restore; again.label = TR("再測一次", "Test again"); button(4, 180, 154, 56, again, rep_start);
+      Btn back;  back.icon = &qqs_i28_check;    back.label = TR("完成", "Done");    button(162, 180, 154, 56, back, rep_back);
     }
   }
 
@@ -342,9 +342,9 @@ namespace qqs {
   static const uint8_t *cal_order(const uint8_t n) { return n == 19 ? cal_order19 : cal_order13; }
   // "中心", "邊 3", "內 2" (edge points numbered 1-12 from the X tower, inner 1-6)
   static char *cal_name(char *o, const uint8_t i) {
-    if (!i) strcpy(o, "中心");
-    else if (i <= 12) sprintf_P(o, PSTR("邊 %u"), i);       // drawn with F_S
-    else sprintf_P(o, PSTR("內 %u"), i - 12);               // drawn with F_S
+    if (!i) strcpy(o, TR("中心", "Center"));
+    else if (i <= 12) sprintf_P(o, TR("邊 %u", "Edge %u"), i);       // drawn with F_S
+    else sprintf_P(o, TR("內 %u", "Inner %u"), i - 12);               // drawn with F_S
     return o;
   }
 
@@ -426,7 +426,7 @@ namespace qqs {
     sprintf_P(cmd, PSTR("M2006 S1\nM2006 P%u Z1.50"), cal_pt());
     if (!run(cmd)) return;
     cal_cur = 1.5f;
-    ui.set_status("歸零後到第一點…");
+    ui.set_status(TR("歸零後到第一點…", "Homing, to the first point…"));
     ui.goto_screen(cal_point_screen);
   }
 
@@ -437,29 +437,29 @@ namespace qqs {
     if (!live(next_ms, 1000)) return;
 
     touch.clear();
-    header("手動校準", cal_prep_back);
+    header(TR("手動校準", "Manual"), cal_prep_back);
     canvas(0, HEADER_H, TFT_WIDTH, 100, C_BG);
-    text(10, 4,  F_S, C_TEXT, C_BG, "1. 清乾淨噴嘴，準備一張影印紙。");
-    text(10, 22, F_S, C_TEXT, C_BG, "2. 到溫後按「開始」：先歸零，再一點一點量。");
-    text(10, 40, F_S, C_TEXT, C_BG, "3. 每點把紙放噴嘴下，調到拉紙有一點阻力。");
+    text(10, 4,  F_S, C_TEXT, C_BG, TR("1. 清理噴嘴", "1. Clean the nozzle"));
+    text(10, 22, F_S, C_TEXT, C_BG, TR("2. 將影印紙放置在熱床上", "2. Put a sheet of paper on the bed"));
+    text(10, 40, F_S, C_TEXT, C_BG, TR("3. 機台預熱完成後，選擇校準方式", "3. When heated, pick a method"));
     char v[48];
     const bool hot = cal_hot();
     const uint16_t soak = cal_soak_left();
-    if (!hot) sprintf_P(v, PSTR("加熱中　噴頭 %d°/140°　熱床 %d°/70°"), thermalManager.wholeDegHotend(0), thermalManager.wholeDegBed());
-    else if (soak) sprintf_P(v, PSTR("到溫了，穩定等待 %u:%02u"), soak / 60, soak % 60);
-    else strcpy(v, "到溫了，可以開始");
+    if (!hot) sprintf_P(v, TR("加熱中　噴頭 %d°/140°　熱床 %d°/70°", "Heating  hotend %d°/140°  bed %d°/70°"), thermalManager.wholeDegHotend(0), thermalManager.wholeDegBed());
+    else if (soak) sprintf_P(v, TR("到溫了，穩定等待 %u:%02u", "At temp, settling %u:%02u"), soak / 60, soak % 60);
+    else strcpy(v, TR("到溫了", "Ready, tap a method"));
     text(10, 68, F_M, hot && !soak ? C_OK : C_WARN, C_BG, v);
 
-    Btn m4; m4.label = "13 點"; m4.sub = "建議"; if (cal_n == 13) { m4.fg = C_ACCENT; m4.border = C_ACCENT; }
+    Btn m4; m4.label = TR("13 點", "13 points"); m4.sub = TR("建議", "Suggested"); if (cal_n == 13) { m4.fg = C_ACCENT; m4.border = C_ACCENT; }
     button(4, 136, 154, 44, m4, cal_mode13);
-    Btn m7; m7.label = "19 點"; m7.sub = "更準，較慢"; if (cal_n == 19) { m7.fg = C_ACCENT; m7.border = C_ACCENT; }
+    Btn m7; m7.label = TR("19 點", "19 points"); m7.sub = TR("更準", "Finer, slower"); if (cal_n == 19) { m7.fg = C_ACCENT; m7.border = C_ACCENT; }
     button(162, 136, 154, 44, m7, cal_mode19);
-    Btn s; s.icon = &qqs_i18_player_play; s.label = "開始"; s.fg = C_ACCENT; s.border = C_ACCENT; s.enabled = hot && !soak && !job_active();
+    Btn s; s.icon = &qqs_i18_player_play; s.label = TR("開始", "Start"); s.fg = C_ACCENT; s.border = C_ACCENT; s.enabled = hot && !soak && !job_active();
     button(4, 186, 312, 50, s, cal_start);
   }
 
   void go_cal() {
-    if (job_active()) { ui.set_status("列印中不能校準"); redraw(); return; }
+    if (job_active()) { ui.set_status(TR("列印中不能校準", "Not while printing")); redraw(); return; }
     cal_noz0 = thermalManager.degTargetHotend(0);
     cal_bed0 = thermalManager.degTargetBed();
     if (cal_noz0 < 140) thermalManager.setTargetHotend(140, 0);
@@ -495,7 +495,7 @@ namespace qqs {
     if (!queue_idle()) return;
     char cmd[40], a[16];
     sprintf_P(cmd, PSTR("M2006 R%u Z%s"), cal_pt(), f2(a, cal_cur));
-    if (run(cmd)) { cal_prev = cal_cur; ui.set_status("重新歸零後回到同一點…"); }
+    if (run(cmd)) { cal_prev = cal_cur; ui.set_status(TR("重新歸零後回到同一點…", "Re-homing, back to this point…")); }
     redraw();
   }
   static void cal_point_done() {
@@ -522,7 +522,7 @@ namespace qqs {
     // Two taps within 3 s to give up (a phantom touch shouldn't throw the measurements away)
     if (cal_confirm_ms && PENDING(millis(), cal_confirm_ms + 3000)) { cal_confirm_ms = 0; cal_leave(); return; }
     cal_confirm_ms = millis();
-    ui.set_status("再按一次「返回」就放棄這次校準");
+    ui.set_status(TR("再按「返回」放棄校準", "Tap Back again to quit"));
     redraw();
   }
 
@@ -534,20 +534,20 @@ namespace qqs {
     touch.clear();
     char t[40], v[48], a[16], b[16];
     char nm[12];
-    sprintf_P(t, PSTR("第 %u/%u 點：%s"), cal_idx + 1, cal_n, cal_name(nm, cal_pt()));
+    sprintf_P(t, TR("第 %u/%u 點：%s", "Point %u/%u: %s"), cal_idx + 1, cal_n, cal_name(nm, cal_pt()));
     header(t, cal_point_back);
 
     const bool busy = !queue_idle();
     canvas(0, HEADER_H, TFT_WIDTH, 88, C_BG);
     text_c(0, 0, TFT_WIDTH, F_XL, C_TEXT, C_BG, f2(a, cal_cur));
-    if (busy) text_c(0, 48, TFT_WIDTH, F_S, C_WARN, C_BG, "移動中…");
-    else      text_c(0, 48, TFT_WIDTH, F_S, C_MUTED, C_BG, "噴嘴高度 Z：調到拉紙有一點阻力");
+    if (busy) text_c(0, 48, TFT_WIDTH, F_S, C_WARN, C_BG, TR("移動中…", "Moving…"));
+    else      text_c(0, 48, TFT_WIDTH, F_S, C_MUTED, C_BG, TR("噴嘴高度 Z：調到拉紙有一點阻力", "Nozzle Z: paper drags a little"));
     if (!isnan(cal_prev) && qqs_settings.show_remeasure_diff) {
-      sprintf_P(v, PSTR("重新歸零前 %s　這點兩次相差 %s"), f2(a, cal_prev), s2(b, cal_cur - cal_prev));
+      sprintf_P(v, TR("重新歸零前 %s　這點兩次相差 %s", "Before re-home %s  diff %s"), f2(a, cal_prev), s2(b, cal_cur - cal_prev));
       text_c(0, 68, TFT_WIDTH, F_S, ABS(cal_cur - cal_prev) > 0.03f ? C_WARN : C_MUTED, C_BG, v);
     }
     else {
-      sprintf_P(v, PSTR("第 %u 輪"), cal_round);
+      sprintf_P(v, TR("第 %u 輪", "Round %u"), cal_round);
       text_c(0, 68, TFT_WIDTH, F_S, C_DIM, C_BG, v);
     }
 
@@ -555,9 +555,9 @@ namespace qqs {
     static const screenFunc_t cb[6] = { cal_m50, cal_m10, cal_m02, cal_p02, cal_p10, cal_p50 };
     for (uint8_t i = 0; i < 6; i++) { Btn b_; b_.label = lab[i]; button(4 + i * 53, 124, 49, 50, b_, cb[i]); }
 
-    Btn p; p.label = "上一點"; p.enabled = cal_idx > 0 && !busy; button(4, 180, 84, 56, p, cal_prev_pt);
-    Btn r; r.label = "重新歸零"; r.sub = "再量一次"; r.enabled = !busy; button(92, 180, 108, 56, r, cal_rehome);
-    Btn d; d.icon = &qqs_i18_check; d.label = "這點好了"; d.fg = C_OK; d.border = C_OK; d.enabled = !busy; button(204, 180, 112, 56, d, cal_point_done);
+    Btn p; p.label = TR("上一點", "Previous"); p.enabled = cal_idx > 0 && !busy; button(4, 180, 84, 56, p, cal_prev_pt);
+    Btn r; r.label = TR("重新歸零", "Re-home"); r.sub = TR("再量一次", "Again"); r.enabled = !busy; button(92, 180, 108, 56, r, cal_rehome);
+    Btn d; d.icon = &qqs_i18_check; d.label = TR("這點好了", "Point done"); d.fg = C_OK; d.border = C_OK; d.enabled = !busy; button(204, 180, 112, 56, d, cal_point_done);
   }
 
   // ---- Result ----
@@ -570,7 +570,7 @@ namespace qqs {
     sprintf_P(cmd, PSTR("M2006 A\nM2006 P%u Z1.50"), cal_pt());
     if (!run(cmd)) return;
     cal_cur = 1.5f;
-    ui.set_status("套用後歸零，再量一輪…");
+    ui.set_status(TR("套用，再量一輪…", "Applying, homing, next round…"));
     ui.goto_screen(cal_point_screen);
   }
   static void cal_save() {
@@ -578,12 +578,12 @@ namespace qqs {
     if (cal_worst() > 0.03f && !cal_settled()) {
       if (cal_fail < 5) return;
       // After 5 failed rounds: allowed, but only with a second tap within 3 s
-      if (!cal_confirm_ms || ELAPSED(millis(), cal_confirm_ms + 3000)) { cal_confirm_ms = millis(); ui.set_status("3 秒內再按一次就強制存檔"); redraw(); return; }
+      if (!cal_confirm_ms || ELAPSED(millis(), cal_confirm_ms + 3000)) { cal_confirm_ms = millis(); ui.set_status(TR("3 秒內再按一次強制存檔", "Tap again within 3 s to force save")); redraw(); return; }
     }
     char h[32], cmd[80];
     sprintf_P(cmd, PSTR("M2006 A\nM2006 M\nM2006 S0\nM500\n%s"), cal_heat_back(h));   // M: mesh from the leftover
     if (!run(cmd)) return;
-    ui.set_status(cal_res.resid_max > 0.05f ? "已存檔，同時做好網格" : "校準值已套用並存檔");
+    ui.set_status(cal_res.resid_max > 0.05f ? TR("已存檔，同時做好網格", "Saved, mesh built") : TR("校準值已套用並存檔", "Calibration applied and saved"));
     ui.return_to_status();
   }
 
@@ -593,7 +593,7 @@ namespace qqs {
     if (!live(next_ms, 1000)) return;
 
     touch.clear();
-    header("校準結果", cal_point_back);   // two taps to give up
+    header(TR("校準結果", "Result"), cal_point_back);   // two taps to give up
     canvas(0, HEADER_H, TFT_WIDTH, 146, C_BG);
     char v[64], a[16], b[16];
 
@@ -617,19 +617,19 @@ namespace qqs {
         const int16_t d = e > 0.06f ? 9 : 7;
         fill(cx + int16_t(cal_pts[i][0] * sc) - d / 2, cy - int16_t(cal_pts[i][1] * sc) - d / 2, d, d, c);
       }
-      fill(14, 128, 7, 7, C_HOT);  text(24, 123, F_S, C_MUTED, C_BG, "高");
-      fill(54, 128, 7, 7, C_COLD); text(64, 123, F_S, C_MUTED, C_BG, "低");
+      fill(14, 128, 7, 7, C_HOT);  text(24, 123, F_S, C_MUTED, C_BG, TR("高", "High"));
+      fill(54, 128, 7, 7, C_COLD); text(64, 123, F_S, C_MUTED, C_BG, TR("低", "Low"));
     }
 
     int16_t y = 2;
     constexpr int16_t X0 = 120;
-    sprintf_P(v, PSTR("最大誤差 %s"), f2(a, worst));
+    sprintf_P(v, TR("最大誤差 %s", "Max error %s"), f2(a, worst));
     text(X0, y, F_M, pass ? C_OK : C_WARN, C_BG, v);
     y += 24;
 
     if (!cal_ok) {
-      text(X0, y, F_S, C_STOP, C_BG, "算不出合理的值：");
-      text(X0, y + 17, F_S, C_STOP, C_BG, "量測可能有誤，請放棄重來。");
+      text(X0, y, F_S, C_STOP, C_BG, TR("算不出合理的值：", "No sensible result:"));
+      text(X0, y + 17, F_S, C_STOP, C_BG, TR("量測可能有誤，請放棄重來。", "Bad readings? Quit and redo."));
     }
     else {
       sprintf_P(v, PSTR("H %s → %s"), f2(a, delta_height), f2(b, cal_res.H));
@@ -637,27 +637,26 @@ namespace qqs {
       sprintf_P(v, PSTR("R %s → %s"), f2(a, delta_radius), f2(b, cal_res.R));
       text(X0, y, F_S, C_TEXT, C_BG, v); y += 17;
       char d[16];
-      sprintf_P(v, PSTR("偏移 X%s Y%s Z%s"), f2(a, cal_res.adj[0]), f2(b, cal_res.adj[1]), f2(d, cal_res.adj[2]));
+      sprintf_P(v, TR("偏移 X%s Y%s Z%s", "Offset X%s Y%s Z%s"), f2(a, cal_res.adj[0]), f2(b, cal_res.adj[1]), f2(d, cal_res.adj[2]));
       text(X0, y, F_S, C_TEXT, C_BG, v); y += 17;
-      sprintf_P(v, PSTR("角度 X%s Y%s Z%s"), s2(a, cal_res.ang[0]), s2(b, cal_res.ang[1]), s2(d, cal_res.ang[2]));
+      sprintf_P(v, TR("角度 X%s Y%s Z%s", "Angle X%s Y%s Z%s"), s2(a, cal_res.ang[0]), s2(b, cal_res.ang[1]), s2(d, cal_res.ang[2]));
       text(X0, y, F_S, C_TEXT, C_BG, v); y += 17;
-      sprintf_P(v, PSTR("剩餘誤差 %s"), f3(a, cal_res.resid_max));
+      sprintf_P(v, TR("剩餘誤差 %s", "Leftover %s"), f3(a, cal_res.resid_max));
       text(X0, y, F_S, cal_res.resid_max > 0.05f ? C_WARN : C_MUTED, C_BG, v);
       y += 17;
       if (!pass && cal_settled()) {
         if (cal_res.resid_max > 0.05f) {
-          text(X0, y, F_S, C_OK, C_BG, "參數已穩定，剩下是熱床不平：");
-          text(X0, y + 17, F_S, C_OK, C_BG, "存檔時同時做成網格");
+          text(X0, y, F_S, C_OK, C_BG, TR("參數已穩定，剩下是熱床不平：", "Settled; the rest is bed shape:"));
+          text(X0, y + 17, F_S, C_OK, C_BG, TR("存檔時同時做成網格", "saved as a mesh"));
         }
-        else text(X0, y, F_S, C_OK, C_BG, "參數已穩定，可以存檔");
+        else text(X0, y, F_S, C_OK, C_BG, TR("參數已穩定，可以存檔", "Settled, ready to save"));
       }
-      else if (cal_fail >= 5) text(X0, y, F_S, C_WARN, C_BG, "連續 5 輪過不了：先做一致性測試");
-      else if (cal_res.resid_max > 0.05f) text(X0, y, F_S, C_WARN, C_BG, "再量一輪，看參數穩不穩");
+      else if (cal_fail >= 5) text(X0, y, F_S, C_WARN, C_BG, TR("連續 5 輪過不了：先做一致性測試", "5 rounds failed: run Repeatability"));
     }
 
-    Btn ab; ab.icon = &qqs_i18_x; ab.label = "放棄"; button(4, 180, 84, 56, ab, cal_abandon);
-    Btn ag; ag.label = "套用"; ag.sub = "再量一輪"; ag.enabled = cal_ok; button(92, 180, 108, 56, ag, cal_again);
-    Btn sv; sv.icon = &qqs_i18_device_floppy; sv.label = (!pass && !cal_settled() && cal_fail >= 5) ? "強制存檔" : "套用並存檔";
+    Btn ab; ab.icon = &qqs_i18_x; ab.label = TR("放棄", "Quit"); button(4, 180, 84, 56, ab, cal_abandon);
+    Btn ag; ag.label = TR("套用", "Apply"); ag.sub = TR("再量一輪", "Next round"); ag.enabled = cal_ok; button(92, 180, 108, 56, ag, cal_again);
+    Btn sv; sv.icon = &qqs_i18_device_floppy; sv.label = (!pass && !cal_settled() && cal_fail >= 5) ? TR("強制存檔", "Force save") : TR("套用並存檔", "Apply & Save");
     sv.enabled = cal_ok && (pass || cal_settled() || cal_fail >= 5);
     if (sv.enabled) { sv.fg = (pass || cal_settled()) ? C_OK : C_STOP; sv.border = sv.fg; }
     button(204, 180, 112, 56, sv, cal_save);
@@ -682,8 +681,8 @@ namespace qqs {
   void save_feedback_poll() { if (save_fb_ms && ELAPSED(millis(), save_fb_ms + 2000)) { save_fb_ms = 0; redraw(); } }
   void save_button(const int16_t x, const int16_t y, const int16_t w, const int16_t h, screenFunc_t cb, const bool enabled) {
     Btn b; b.bg = C_BAR; b.enabled = enabled;
-    if (save_fb_ms) { b.label = save_fb_ok ? "已存" : "失敗"; b.fg = b.border = save_fb_ok ? C_OK : C_STOP; }
-    else            { b.label = "存檔"; b.fg = b.border = C_ACCENT; }
+    if (save_fb_ms) { b.label = save_fb_ok ? TR("已存", "Saved") : TR("失敗", "Failed"); b.fg = b.border = save_fb_ok ? C_OK : C_STOP; }
+    else            { b.label = TR("存檔", "Save"); b.fg = b.border = C_ACCENT; }
     button(x, y, w, h, b, cb);
   }
 
@@ -694,7 +693,7 @@ namespace qqs {
     save_button(258, 3, 58, HEADER_H - 7, hdr_save, can_save);
   }
   static void pill(const int16_t x, const int16_t y, const bool on, screenFunc_t cb) {
-    Btn b; b.label = on ? "開" : "關";
+    Btn b; b.label = on ? TR("開", "On") : TR("關", "Off");
     if (on) { b.fg = C_OK; b.border = C_OK; }
     button(x, y, 64, 32, b, cb);
   }
@@ -760,14 +759,14 @@ namespace qqs {
     pid_state = bed ? 2 : 1; pid_bed_last = bed;
     pid_ms = millis();
     pid_hn = 0; pid_hpos = 0;
-    ui.set_status(bed ? "熱床 PID 調校中（約 5–10 分鐘）" : "噴頭 PID 調校中（約 3–5 分鐘）");
+    ui.set_status(bed ? TR("熱床 PID 調校中（約 5–10 分鐘）", "Bed PID tuning (5–10 min)") : TR("噴頭 PID 調校中（約 3–5 分鐘）", "Hotend PID tuning (3–5 min)"));
     redraw();
   }
   static void pid_hot() { pid_start(false); }
   static void pid_bed() { pid_start(true); }
-  static void pid_stop() { wait_for_heatup = false; pid_stopped = true; ui.set_status("已停止調校"); redraw(); }
+  static void pid_stop() { wait_for_heatup = false; pid_stopped = true; ui.set_status(TR("已停止調校", "Tuning stopped")); redraw(); }
   static void pid_ask_save() { pid_ask = false; save_feedback(run("M500")); }
-  static void pid_ask_no()   { pid_ask = false; ui.set_status("沒存檔：重開機後回到舊值"); redraw(); }
+  static void pid_ask_no()   { pid_ask = false; ui.set_status(TR("沒存檔：重開機後回到舊值", "Not saved: old values after reboot")); redraw(); }
 
   // Right of the picture. Tuning: temperature, heater output, cycle, curve. Otherwise: the PID values.
   static void pid_panel() {
@@ -775,14 +774,14 @@ namespace qqs {
     canvas(PX, PA_Y, PW, PH, C_BG);
     char v[40], a[16], b[16], c[16];
     if (pid_busy()) {
-      sprintf_P(v, PSTR("%s　目標 %d°"), pid_is_bed() ? "熱床" : "噴頭", pid_target());   // drawn with F_S
+      sprintf_P(v, TR("%s　目標 %d°", "%s  target %d°"), pid_is_bed() ? TR("熱床", "Bed") : TR("噴頭", "Hotend"), pid_target());   // drawn with F_S
       text(6, 0, F_S, C_MUTED, C_BG, v);
       sprintf_P(v, PSTR("%d°"), int(lroundf(pid_temp())));
       text(4, 16, F_XL, C_TEXT, C_BG, v);
       const uint8_t pw = pid_power();
       sprintf_P(v, PSTR("%u%%"), pw);   // drawn with F_M
       text_r(PW - 6, 20, F_M, pw ? C_HOT : C_MUTED, C_BG, v);
-      sprintf_P(v, PSTR("第 %u/8 輪"), pid_cycle());   // drawn with F_S
+      sprintf_P(v, TR("第 %u/8 輪", "Cycle %u/8"), pid_cycle());   // drawn with F_S
       text_r(PW - 6, 44, F_S, C_MUTED, C_BG, v);
       // curve: last PID_HIST seconds, the target as a dotted line
       constexpr int16_t GX = 6, GY = 68, GW = PID_HIST, GH = 48;
@@ -807,13 +806,13 @@ namespace qqs {
     }
     #if ENABLED(PIDTEMP)
       const auto &hp = thermalManager.temp_hotend[0].pid;
-      text(6, 0, F_M, pid_state == 3 && !pid_bed_last ? C_OK : C_TEXT, C_BG, "噴頭");
+      text(6, 0, F_M, pid_state == 3 && !pid_bed_last ? C_OK : C_TEXT, C_BG, TR("噴頭", "Hotend"));
       sprintf_P(v, PSTR("P %s  I %s"), f2(a, hp.p()), f2(b, hp.i())); text(6, 22, F_S, C_MUTED, C_BG, v);
       sprintf_P(v, PSTR("D %s"), f2(c, hp.d()));                      text(6, 38, F_S, C_MUTED, C_BG, v);
     #endif
     #if ENABLED(PIDTEMPBED)
       const auto &bp = thermalManager.temp_bed.pid;
-      text(6, 60, F_M, pid_state == 3 && pid_bed_last ? C_OK : C_TEXT, C_BG, "熱床");
+      text(6, 60, F_M, pid_state == 3 && pid_bed_last ? C_OK : C_TEXT, C_BG, TR("熱床", "Bed"));
       sprintf_P(v, PSTR("P %s  I %s"), f2(a, bp.p()), f2(b, bp.i())); text(6, 82, F_S, C_MUTED, C_BG, v);
       sprintf_P(v, PSTR("D %s"), f2(c, bp.d()));                      text(6, 98, F_S, C_MUTED, C_BG, v);
     #endif
@@ -836,32 +835,32 @@ namespace qqs {
 
     touch.clear();
     const bool busy = pid_busy();
-    header_save("PID 調整", go_settings, !busy);
+    header_save(TR("PID 調整", "PID Tune"), go_settings, !busy);
     canvas(0, HEADER_H, TFT_WIDTH, 176 - HEADER_H, C_BG);
     if (pidan.a != &qqs_anim2_pid) pidan.begin(qqs_anim2_pid, 0, PA_Y);
     pidan.full();
     pid_panel();
     canvas(0, PL_Y, TFT_WIDTH, 176 - PL_Y, C_BG);
-    if (busy)                text_c(0, 0, TFT_WIDTH, F_S, C_MUTED, C_BG, "加熱、冷卻來回 8 次，算好會自動套用。");
-    else if (pid_state == 3) text_c(0, 0, TFT_WIDTH, F_S, C_OK, C_BG, "完成，新值已套用。要保留請按「存檔」。");
-    else                     text_c(0, 0, TFT_WIDTH, F_S, C_MUTED, C_BG, "調校時別碰噴頭和熱床，完成後按「存檔」。");
+    if (busy)                text_c(0, 0, TFT_WIDTH, F_S, C_MUTED, C_BG, TR("加熱冷卻 8 次，完成自動套用。", "8 heat/cool cycles, then applied."));
+    else if (pid_state == 3) text_c(0, 0, TFT_WIDTH, F_S, C_OK, C_BG, TR("完成並套用，按「存檔」保留。", "Done, applied. Tap Save to keep."));
+    else                     text_c(0, 0, TFT_WIDTH, F_S, C_MUTED, C_BG, TR("調校時別碰噴頭和熱床。", "Hands off the hotend and bed."));
 
     if (busy) {
-      Btn s; s.icon = &qqs_i28_player_stop; s.label = "停止調校"; s.fg = C_STOP; s.border = C_STOP;
+      Btn s; s.icon = &qqs_i28_player_stop; s.label = TR("停止調校", "Stop"); s.fg = C_STOP; s.border = C_STOP;
       button(4, 176, 312, 60, s, pid_stop);
     }
     else {
-      Btn h; h.icon = &qqs_i28_temperature; h.label = "噴頭 220°"; h.enabled = !job_active(); button(4, 176, 154, 60, h, pid_hot);
-      Btn d; d.icon = &qqs_i28_bed; d.label = "熱床 60°"; d.enabled = !job_active(); button(162, 176, 154, 60, d, pid_bed);
+      Btn h; h.icon = &qqs_i28_temperature; h.label = TR("噴頭 220°", "Hotend 220°"); h.enabled = !job_active(); button(4, 176, 154, 60, h, pid_hot);
+      Btn d; d.icon = &qqs_i28_bed; d.label = TR("熱床 60°", "Bed 60°"); d.enabled = !job_active(); button(162, 176, 154, 60, d, pid_bed);
     }
 
     if (pid_ask) {   // tuning finished with new values: ask in the middle of the screen
       float n[3]; pid_get(pid_bed_last, n);
       char v[48], a[16], b[16], c[16];
-      sprintf_P(v, PSTR("P %s　I %s　D %s"), f2(a, n[0]), f2(b, n[1]), f2(c, n[2]));   // drawn with F_S
-      Btn no; no.label = "先不存";
-      Btn yes; yes.icon = &qqs_i28_device_floppy; yes.label = "存檔"; yes.fg = C_ACCENT; yes.border = C_ACCENT;
-      ask_box(pid_bed_last ? "熱床 PID 調校完成" : "噴頭 PID 調校完成", v, "新值已套用，要存檔嗎？", no, pid_ask_no, yes, pid_ask_save);
+      sprintf_P(v, TR("P %s　I %s　D %s", "P %s  I %s  D %s"), f2(a, n[0]), f2(b, n[1]), f2(c, n[2]));   // drawn with F_S
+      Btn no; no.label = TR("先不存", "Not now");
+      Btn yes; yes.icon = &qqs_i28_device_floppy; yes.label = TR("存檔", "Save"); yes.fg = C_ACCENT; yes.border = C_ACCENT;
+      ask_box(pid_bed_last ? TR("熱床 PID 調校完成", "Bed PID done") : TR("噴頭 PID 調校完成", "Hotend PID done"), v, TR("新值已套用，要存檔嗎？", "New values applied. Save?"), no, pid_ask_no, yes, pid_ask_save);
     }
   }
 
@@ -931,7 +930,7 @@ namespace qqs {
     if (!live(next_ms, 1000)) return;
 
     touch.clear();
-    header_save("機器參數", go_settings);
+    header_save(TR("機器參數", "Machine"), go_settings);
     char v[24], a[16];
     constexpr int16_t y0 = HEADER_H + 4, pitch = 41;
     auto label = [&](const uint8_t r, const char *t, const char *sub) {
@@ -940,26 +939,26 @@ namespace qqs {
       if (sub) text(8, 20, F_S, C_DIM, C_BG, sub);
     };
 
-    label(0, "E 步數", f2(a, planner.settings.axis_steps_per_mm[E_AXIS]));
+    label(0, TR("E 步數", "E steps"), f2(a, planner.settings.axis_steps_per_mm[E_AXIS]));
     { static const char * const l[4] = { "−1", "−0.1", "+0.1", "+1" };
       static const screenFunc_t cb[4] = { pr_em1, pr_em01, pr_ep01, pr_ep1 };
       for (uint8_t i = 0; i < 4; i++) { Btn b; b.label = l[i]; button(124 + i * 49, y0, 45, 34, b, cb[i]); } }
 
-    label(1, "一致性測試", "每塔次數");
-    { Btn b; b.label = "5 次";  if (qqs_settings.test_count != 10) { b.fg = C_ACCENT; b.border = C_ACCENT; } button(124, y0 + pitch, 94, 34, b, pr_n5); }
-    { Btn b; b.label = "10 次"; if (qqs_settings.test_count == 10) { b.fg = C_ACCENT; b.border = C_ACCENT; } button(222, y0 + pitch, 94, 34, b, pr_n10); }
+    label(1, TR("一致性測試", "Repeatability"), TR("每塔次數", "Tests per tower"));
+    { Btn b; b.label = TR("5 次", "5x");  if (qqs_settings.test_count != 10) { b.fg = C_ACCENT; b.border = C_ACCENT; } button(124, y0 + pitch, 94, 34, b, pr_n5); }
+    { Btn b; b.label = TR("10 次", "10x"); if (qqs_settings.test_count == 10) { b.fg = C_ACCENT; b.border = C_ACCENT; } button(222, y0 + pitch, 94, 34, b, pr_n10); }
 
-    label(2, "從上往下逼近", "往上先多抬 0.2");
+    label(2, TR("從上往下逼近", "Approach from above"), TR("往上先多抬 0.2", "Lift 0.2 extra first"));
     pill(252, y0 + 2 * pitch + 1, qqs_settings.one_way_approach, pr_oneway);
 
-    label(3, "到溫穩定等待", "校準開始前");
+    label(3, TR("到溫穩定等待", "Settle at temp"), TR("校準開始前", "Before calibration"));
     { Btn b; b.label = "−"; button(160, y0 + 3 * pitch, 44, 34, b, pr_soakm); }
     canvas(204, y0 + 3 * pitch, 64, 34, C_BG);
-    sprintf_P(v, PSTR("%u 分"), qqs_settings.soak_minutes);
+    sprintf_P(v, TR("%u 分", "%u min"), qqs_settings.soak_minutes);
     text_c(0, 7, 64, F_M, C_TEXT, C_BG, v);
     { Btn b; b.label = "+"; button(272, y0 + 3 * pitch, 44, 34, b, pr_soakp); }
 
-    label(4, "顯示兩次相差", "重新歸零再量後");
+    label(4, TR("顯示兩次相差", "Show the difference"), TR("重新歸零再量後", "After re-homing"));
     pill(252, y0 + 4 * pitch + 1, qqs_settings.show_remeasure_diff, pr_diff);
   }
 
@@ -977,6 +976,7 @@ namespace qqs {
   }
   static void tg_probe() { qqs_settings.probe_installed ^= 1; redraw(); }
   static void tg_anim()  { qqs_settings.anim_off ^= 1; redraw(); }
+  static void tg_lang()  { qqs_settings.lang ^= 1; redraw(); }
 
   static void toggles_screen() {
     static millis_t next_ms = 0;
@@ -985,19 +985,20 @@ namespace qqs {
     if (!live(next_ms, 1000)) return;
 
     touch.clear();
-    header_save("功能開關", go_settings);
-    constexpr int16_t y0 = HEADER_H + 6, pitch = 50;
+    header_save(TR("功能開關", "Features"), go_settings);
+    constexpr int16_t y0 = HEADER_H + 4, pitch = 46;
     auto row = [&](const uint8_t r, const char *t, const char *sub, const bool on, screenFunc_t cb) {
       canvas(0, y0 + r * pitch, 244, 44, C_BG);
       text(10, 2, F_M, C_TEXT, C_BG, t);
       text(10, 24, F_S, C_DIM, C_BG, sub);
       pill(252, y0 + r * pitch + 6, on, cb);
     };
-    row(0, "斷料感測器", "這台原廠沒裝；裝了再打開", TERN0(HAS_FILAMENT_SENSOR, runout.enabled), tg_runout);
-    row(1, "已安裝探頭", "感測器頁顯示探頭；自動校準要用", qqs_settings.probe_installed, tg_probe);
-    row(2, "列印中動畫", "關掉就顯示靜態圖，完全不佔 CPU", !qqs_settings.anim_off, tg_anim);
-    canvas(0, y0 + 3 * pitch, TFT_WIDTH, 30, C_BG);
-    text(10, 6, F_S, C_MUTED, C_BG, "改完按右上角「存檔」，重開機才會保留。");
+    row(0, TR("斷料感測器", "Runout sensor"), TR("這台原廠沒裝；裝了再打開", "Not fitted stock; enable if added"), TERN0(HAS_FILAMENT_SENSOR, runout.enabled), tg_runout);
+    row(1, TR("已安裝探頭", "Probe installed"), TR("感測器頁顯示探頭；自動校準要用", "Shown on Sensors; needed for Auto Cal"), qqs_settings.probe_installed, tg_probe);
+    row(2, TR("列印中動畫", "Print animation"), QQS_DEV ? TR("關掉就顯示靜態圖，完全不佔 CPU", "Off = still image, no CPU used") : "", !qqs_settings.anim_off, tg_anim);
+    row(3, "English", "中文 / English", qqs_settings.lang, tg_lang);
+    canvas(0, y0 + 4 * pitch, TFT_WIDTH, 20, C_BG);
+    text(10, 1, F_S, C_MUTED, C_BG, TR("改完按右上角「存檔」，重開機才會保留。", "Tap Save at top right to keep after reboot."));
   }
 
   void go_toggles() { ui.goto_screen(toggles_screen); }
@@ -1053,7 +1054,7 @@ namespace qqs {
       const char *l = term_log[(newest + TERM_LINES - back) % TERM_LINES];
       if (*l) text(4, 2 + r * 15, F_S, *l == '>' ? C_ACCENT : C_TEXT, C_BAR, l);
     }
-    if (term_scroll) text_r(TFT_WIDTH - 4, 2, F_S, C_WARN, C_BAR, "▲ 往前");
+    if (term_scroll) text_r(TFT_WIDTH - 4, 2, F_S, C_WARN, C_BAR, TR("▲ 往前", "▲ Fwd"));
   }
   static void term_draw_in() {
     term_in_dirty = false;
@@ -1137,13 +1138,13 @@ namespace qqs {
 
     const int16_t y3 = ky + 2 * kp;
     { Btn b; b.label = "-";    button(1,   y3, 27, kh, b, tk<'-'>); }
-    { Btn b; b.label = "空白"; b.font = &F_S; button(30,  y3, 36, kh, b, tk_sp); }
+    { Btn b; b.label = TR("空白", "Spc"); b.font = &F_S; button(30,  y3, 36, kh, b, tk_sp); }
     { Btn b; b.label = "M503"; b.font = &F_S; b.fg = C_COLD; button(68,  y3, 42, kh, b, tk_m503); }
     { Btn b; b.label = "M119"; b.font = &F_S; b.fg = C_COLD; button(112, y3, 42, kh, b, tk_m119); }
     { Btn b; b.label = "M114"; b.font = &F_S; b.fg = C_COLD; button(156, y3, 42, kh, b, tk_m114); }
     { Btn b; b.label = "M500"; b.font = &F_S; b.fg = C_COLD; button(200, y3, 42, kh, b, tk_m500); }
     { Btn b; b.label = "↑";    button(244, y3, 27, kh, b, tk_hist); }
-    { Btn b; b.label = "送出"; b.font = &F_S; b.fg = C_ACCENT; b.border = C_ACCENT; button(273, y3, 46, kh, b, tk_send); }
+    { Btn b; b.label = TR("送出", "Send"); b.font = &F_S; b.fg = C_ACCENT; b.border = C_ACCENT; button(273, y3, 46, kh, b, tk_send); }
   }
 
   void go_term() {

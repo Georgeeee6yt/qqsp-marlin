@@ -86,7 +86,7 @@ namespace qqs {
   // Inject G-code from the UI. Only one injected batch at a time (it shares Marlin's 64-byte buffer).
   bool run(const char *g) {
     if (queue.injected_commands_P || queue.injected_commands[0]) {
-      ui.set_status("忙碌中，請稍候");
+      ui.set_status(TR("忙碌中，請稍候", "Busy, please wait"));
       redraw();
       return false;
     }
@@ -126,7 +126,7 @@ namespace qqs {
     canvas(0, gy + qqs_boot_girl.h + 2, TFT_WIDTH, 24, C_BG);
     text_c(0, 2, TFT_WIDTH, F_M, C_TEXT, C_BG, "QQS-Pro  ·  Marlin " QQS_FW_VERSION);
 
-    boot_progress(0, "啟動中…");
+    boot_progress(0, TR("啟動中…", "Starting…"));
     tft.queue.sync();
   }
 
@@ -141,7 +141,7 @@ namespace qqs {
 
   void boot_finish(uint32_t ms_left) {
     for (uint8_t p = 10; p <= 100; p += 10) {
-      boot_progress(p, p < 100 ? "啟動中…" : "完成");
+      boot_progress(p, p < 100 ? TR("啟動中…", "Starting…") : TR("完成", "Done"));
       tft.queue.sync();
       safe_delay(ms_left / 10);
     }
@@ -152,7 +152,7 @@ namespace qqs {
   // =========================================================================
 
   struct Editor {
-    const char *title;
+    const char *title, *title_en;   // v3.2.29 i18n: both, picked when drawn (these are static)
     const char *unit;            // "°" or "%"
     int16_t vmin, vmax;
     int16_t quick[5];
@@ -185,20 +185,20 @@ namespace qqs {
     if (!live(next_ms, ed->show_current ? 1000 : 60000)) return;
 
     touch.clear();
-    header(ed->title, ed_back);
+    header(TR(ed->title, ed->title_en), ed_back);
 
     // Value
     const int16_t v = ed->get();
     canvas(0, HEADER_H, TFT_WIDTH, 74, C_BG);
     char buf[16];
-    if (v == 0 && ed->show_current) strcpy(buf, "關");
+    if (v == 0 && ed->show_current) strcpy(buf, TR("關", "Off"));
     else sprintf_P(buf, PSTR("%d%s"), v, ed->unit);
     const bool big_off = (v == 0 && ed->show_current);
     if (big_off) text_c(0, 10, TFT_WIDTH, F_L, C_MUTED, C_BG, buf);
     else         text_c(0, 4, TFT_WIDTH, F_XL, C_TEXT, C_BG, buf);
     if (ed->show_current) {
       char cur[24];
-      sprintf_P(cur, PSTR("目前 %d°"), ed->current());
+      sprintf_P(cur, TR("目前 %d°", "Now %d°"), ed->current());
       text_c(0, 54, TFT_WIDTH, F_S, C_MUTED, C_BG, cur);
     }
 
@@ -215,7 +215,7 @@ namespace qqs {
     for (uint8_t i = 0; i < 5; i++) {
       const int16_t q = ed->quick[i];
       char qb[12];
-      if (q == 0 && ed->show_current) strcpy(qb, "關");
+      if (q == 0 && ed->show_current) strcpy(qb, TR("關", "Off"));
       else sprintf_P(qb, PSTR("%d%s"), q, ed->unit);
       Btn b; b.label = qb;
       if (q == v) { b.border = C_ACCENT; b.fg = C_ACCENT; }
@@ -236,11 +236,11 @@ namespace qqs {
   static int16_t get_flw() { return planner.flow_percentage[0]; }
   static void    set_flw(int16_t v) { planner.set_flow(0, v); }
 
-  static const Editor ed_nozzle = { "噴頭溫度", "°", 0, HEATER_0_MAXTEMP - (HOTEND_OVERSHOOT), { 0, 140, 200, 220, 240 }, true,  get_noz, set_noz, cur_noz };
-  static const Editor ed_bedt   = { "熱床溫度", "°", 0, BED_MAX_TARGET,                          { 0, 50, 60, 70, 80 },     true,  get_bed, set_bed, cur_bed };
-  static const Editor ed_fan    = { "風扇",     "%", 0, 100,                                     { 0, 30, 50, 75, 100 },    false, get_fan, set_fan, nullptr };
-  static const Editor ed_speed  = { "列印速度", "%", 10, 300,                                    { 50, 75, 100, 125, 150 }, false, get_spd, set_spd, nullptr };
-  static const Editor ed_flow   = { "擠出流量", "%", 50, 200,                                    { 90, 95, 100, 105, 110 }, false, get_flw, set_flw, nullptr };
+  static const Editor ed_nozzle = { "噴頭溫度", "Hotend temp", "°", 0, HEATER_0_MAXTEMP - (HOTEND_OVERSHOOT), { 0, 140, 200, 220, 240 }, true,  get_noz, set_noz, cur_noz };
+  static const Editor ed_bedt   = { "熱床溫度", "Bed temp", "°", 0, BED_MAX_TARGET,                          { 0, 50, 60, 70, 80 },     true,  get_bed, set_bed, cur_bed };
+  static const Editor ed_fan    = { "風扇", "Fan",     "%", 0, 100,                                     { 0, 30, 50, 75, 100 },    false, get_fan, set_fan, nullptr };
+  static const Editor ed_speed  = { "列印速度", "Print speed", "%", 10, 300,                                    { 50, 75, 100, 125, 150 }, false, get_spd, set_spd, nullptr };
+  static const Editor ed_flow   = { "擠出流量", "Flow", "%", 50, 200,                                    { 90, 95, 100, 105, 110 }, false, get_flw, set_flw, nullptr };
 
   static void open_editor(const Editor &e) { ed = &e; ui.goto_screen(editor_screen); }
   static void go_nozzle() { open_editor(ed_nozzle); }
@@ -257,22 +257,22 @@ namespace qqs {
   static void stop_confirm() {
     stopping = true;
     ui.abort_print();             // EVENT_GCODE_SD_ABORT: lift, centre, G28
-    ui.set_status("停止中…抬起、置中後歸零");
+    ui.set_status(TR("停止中…抬起後歸零", "Stopping… lift, center, home"));
     ui.return_to_status();
   }
 
   static void stop_screen() {
     if (!ui.should_draw()) return;
     touch.clear();
-    header("停止列印", stop_cancel);
+    header(TR("停止列印", "Stop Print"), stop_cancel);
     canvas(0, HEADER_H, TFT_WIDTH, 110, C_BG);
-    text_c(0, 14, TFT_WIDTH, F_L, C_TEXT, C_BG, "確定要停止列印？");
-    text_c(0, 52, TFT_WIDTH, F_S, C_MUTED, C_BG, "噴頭會先抬起、移到中間，再歸零。");
-    text_c(0, 72, TFT_WIDTH, F_S, C_MUTED, C_BG, "這次列印無法再繼續。");
+    text_c(0, 14, TFT_WIDTH, F_L, C_TEXT, C_BG, TR("停止列印？", "Stop this print?"));
+    text_c(0, 52, TFT_WIDTH, F_S, C_MUTED, C_BG, TR("抬起、置中後歸零。", "Lifts, centers, then homes."));
+    text_c(0, 72, TFT_WIDTH, F_S, C_MUTED, C_BG, TR("這次列印無法再繼續。", "This print cannot be resumed."));
 
-    Btn c; c.icon = &qqs_i28_x; c.label = "取消";
+    Btn c; c.icon = &qqs_i28_x; c.label = TR("取消", "Cancel");
     button(4, 150, 154, 84, c, stop_cancel);
-    Btn s; s.icon = &qqs_i28_player_stop; s.label = "確定停止"; s.fg = C_STOP; s.border = C_STOP; s.bg = C_STOPBG;
+    Btn s; s.icon = &qqs_i28_player_stop; s.label = TR("確定停止", "Stop"); s.fg = C_STOP; s.border = C_STOP; s.bg = C_STOPBG;
     button(162, 150, 154, 84, s, stop_confirm);
   }
 
@@ -346,7 +346,7 @@ namespace qqs {
     fb_page = 0;
     redraw();
   }
-  static void fb_refresh() { card.mount(); fb_page = 0; fb_depth = 0; if (card.isMounted()) ui.reset_status(); else ui.set_status("讀不到 SD 卡"); redraw(); }
+  static void fb_refresh() { card.mount(); fb_page = 0; fb_depth = 0; if (card.isMounted()) ui.reset_status(); else ui.set_status(TR("讀不到 SD 卡", "No SD card")); redraw(); }
   static void fb_prev() { if (fb_page) fb_page--; redraw(); }
   static void fb_next() { if ((fb_page + 1) * FB_ROWS < fb_count) fb_page++; redraw(); }
 
@@ -383,8 +383,8 @@ namespace qqs {
     touch.clear();
 
     const uint8_t depth = fb_depth;
-    const char *title = card.flag.workDirIsRoot ? "選擇檔案"
-                      : (depth >= 1 && depth <= COUNT(fb_dirname)) ? fb_dirname[depth - 1] : "資料夾";
+    const char *title = card.flag.workDirIsRoot ? TR("選擇檔案", "Select File")
+                      : (depth >= 1 && depth <= COUNT(fb_dirname)) ? fb_dirname[depth - 1] : TR("資料夾", "Folder");
     header(title, fb_back);
     {   // refresh, top right
       canvas(TFT_WIDTH - 40, 0, 40, HEADER_H - 1, C_BAR);
@@ -399,8 +399,8 @@ namespace qqs {
     constexpr int16_t y0 = HEADER_H + 2;
     if (!fb_count) {
       canvas(4, y0, FB_LIST_W, FB_ROWS * FB_PITCH - 1, C_BG);
-      text_c(0, 70, FB_LIST_W, F_M, C_MUTED, C_BG, card.isMounted() ? "這裡沒有檔案" : "讀不到 SD 卡");
-      text_c(0, 96, FB_LIST_W, F_S, C_DIM, C_BG, "按右上角重新讀取");
+      text_c(0, 70, FB_LIST_W, F_M, C_MUTED, C_BG, card.isMounted() ? TR("這裡沒有檔案", "No files here") : TR("讀不到 SD 卡", "No SD card"));
+      text_c(0, 96, FB_LIST_W, F_S, C_DIM, C_BG, TR("按右上角重新讀取", "Tap reload at top right"));
     }
 
     static const screenFunc_t row_cb[FB_ROWS] = { fb_r0, fb_r1, fb_r2, fb_r3, fb_r4 };
@@ -420,7 +420,7 @@ namespace qqs {
       const qqs_bitmap_t &ic = dir ? qqs_i18_folder : qqs_i18_file_3d;
       bitmap(9, (FB_ROW_H - ic.h) / 2, ic, dir ? C_ACCENT : C_MUTED, C_TILE);
       text(34, 1, F_M, C_TEXT, C_TILE, n);
-      text(34, 21, F_S, C_MUTED, C_TILE, dir ? "資料夾" : fb_fmt_size(qqs_sel_size));
+      text(34, 21, F_S, C_MUTED, C_TILE, dir ? TR("資料夾", "Folder") : fb_fmt_size(qqs_sel_size));
       touch.add_control(BUTTON, 4, y, FB_LIST_W, FB_ROW_H, (intptr_t)row_cb[r]);
     }
 
@@ -448,7 +448,7 @@ namespace qqs {
   static void file_confirm_screen() {
     if (!ui.should_draw()) return;
     touch.clear();
-    header("開始列印", fc_back);
+    header(TR("開始列印", "Print"), fc_back);
 
     canvas(0, HEADER_H, TFT_WIDTH, 114, C_BG);
     bitmap((TFT_WIDTH - qqs_i28_file_3d.w) / 2, 10, qqs_i28_file_3d, C_ACCENT, C_BG);
@@ -468,9 +468,9 @@ namespace qqs {
     if (l2[0]) text_c(0, ty + 21, TFT_WIDTH, F_M, C_TEXT, C_BG, l2);
     text_c(0, 92, TFT_WIDTH, F_S, C_MUTED, C_BG, fb_fmt_size(fb_size));
 
-    Btn c; c.icon = &qqs_i28_x; c.label = "取消";
+    Btn c; c.icon = &qqs_i28_x; c.label = TR("取消", "Cancel");
     button(4, 150, 154, 84, c, fc_back);
-    Btn s; s.icon = &qqs_i28_player_play; s.label = "開始列印"; s.fg = C_ACCENT; s.border = C_ACCENT;
+    Btn s; s.icon = &qqs_i28_player_play; s.label = TR("開始列印", "Print"); s.fg = C_ACCENT; s.border = C_ACCENT;
     button(162, 150, 154, 84, s, fc_start);
   }
 
@@ -491,22 +491,22 @@ namespace qqs {
     // QQS-Pro has no card-detect pin: (re)mount on every tap, like the stock firmware.
     if (!job_active()) card.mount();
     if (card.isMounted()) { fb_page = 0; fb_depth = 0; ui.goto_screen(files_screen); }
-    else { ui.set_status("讀不到 SD 卡"); redraw(); }
+    else { ui.set_status(TR("讀不到 SD 卡", "No SD card")); redraw(); }
   }
   static void act_preheat() {
     set_noz(PREHEAT_NOZZLE); set_bed(PREHEAT_BED);
-    ui.set_status("預熱中 140°／70°");
+    ui.set_status(TR("預熱中 140°／70°", "Preheat 140°/70°"));
     redraw();
   }
   static void act_cool() {
     thermalManager.disable_all_heaters();
     thermalManager.set_fan_speed(0, 0);
-    ui.set_status("已關閉加熱");
+    ui.set_status(TR("已關閉加熱", "Heaters off"));
     redraw();
   }
   static void act_home() {
     if (job_active()) return;
-    if (run("G28\nM117")) ui.set_status("歸零中…");   // M117 with no text puts the normal status back
+    if (run("G28\nM117")) ui.set_status(TR("歸零中…", "Homing…"));   // M117 with no text puts the normal status back
     redraw();
   }
   static void move_screen();
@@ -524,7 +524,7 @@ namespace qqs {
   static float move_step = 10;
 
   static void mv_to(xyz_pos_t t, const bool xy) {
-    if (axes_should_home()) { ui.set_status("請先歸零"); redraw(); return; }
+    if (axes_should_home()) { ui.set_status(TR("請先歸零", "Home first")); redraw(); return; }
     if (xy) {
       // Too far? Back off along the move until it fits.
       const xyz_pos_t a = current_position;
@@ -536,15 +536,15 @@ namespace qqs {
           if (reachable(p) && segment_ok(a, p)) lo = m; else hi = m;
         }
         t.set(a.x + (t.x - a.x) * lo, a.y + (t.y - a.y) * lo, t.z);
-        if (HYPOT(t.x - a.x, t.y - a.y) < 0.1f) { ui.set_status("已到邊界"); redraw(); return; }
+        if (HYPOT(t.x - a.x, t.y - a.y) < 0.1f) { ui.set_status(TR("已到邊界", "At the edge")); redraw(); return; }
       }
     }
     else {
       const float zmax = z_max_at(t.x, t.y);
-      if (zmax < 0) { ui.set_status("目前位置超出範圍，先按「歸零」"); redraw(); return; }
+      if (zmax < 0) { ui.set_status(TR("目前位置超出範圍，先按「歸零」", "Out of range, tap Home first")); redraw(); return; }
       if (t.z > zmax) t.z = zmax;
       if (t.z < 0) t.z = 0;
-      if (ABS(t.z - current_position.z) < 0.01f) { ui.set_status(t.z > 0 ? "已到頂" : "已到 Z0"); redraw(); return; }
+      if (ABS(t.z - current_position.z) < 0.01f) { ui.set_status(t.z > 0 ? TR("已到頂", "At the top") : TR("已到 Z0", "At Z0")); redraw(); return; }
     }
     char cmd[64], bx[16], by[16], bz[16];
     snprintf_P(cmd, sizeof(cmd), PSTR("G90\nG0 X%s Y%s Z%s F%d"), f2(bx, t.x), f2(by, t.y), f2(bz, t.z), xy ? 3000 : 1200);
@@ -562,8 +562,8 @@ namespace qqs {
   static void mv_zp() { mv_d(0, 0, move_step); }
   static void mv_zm() { mv_d(0, 0, -move_step); }
   static void mv_center() { xyz_pos_t t = current_position; t.x = t.y = 0; mv_to(t, true); }
-  static void mv_home() { if (run("G28\nM117")) ui.set_status("歸零中…"); redraw(); }
-  static void mv_off()  { if (run("M84")) ui.set_status("馬達已放鬆，移動前要先歸零"); redraw(); }
+  static void mv_home() { if (run("G28\nM117")) ui.set_status(TR("歸零中…", "Homing…")); redraw(); }
+  static void mv_off()  { run("M84"); redraw(); }
   static void st_01() { move_step = 0.1f; redraw(); }
   static void st_1()  { move_step = 1;    redraw(); }
   static void st_10() { move_step = 10;   redraw(); }
@@ -575,12 +575,12 @@ namespace qqs {
     if (!live(next_ms, 500)) return;
 
     touch.clear();
-    header("移動", go_home_screen);
+    header(TR("移動", "Move"), go_home_screen);
 
     // Position
     canvas(0, HEADER_H, TFT_WIDTH, 20, C_BG);
     if (axes_should_home())
-      text_c(0, 2, TFT_WIDTH, F_S, C_WARN, C_BG, "尚未歸零，先按「歸零」");
+      text_c(0, 2, TFT_WIDTH, F_S, C_WARN, C_BG, TR("尚未歸零，先按「歸零」", "Not homed, tap Home first"));
     else {
       char buf[64], bx[16], by[16], bz[16];
       sprintf_P(buf, PSTR("X %s    Y %s    Z %s"), f2(bx, current_position.x), f2(by, current_position.y), f2(bz, current_position.z));
@@ -592,7 +592,7 @@ namespace qqs {
     constexpr int16_t ox = 4, oy = 54, cs = 50, g = 2;
     { Btn b; b.icon = &qqs_i28_arrow_up;    b.enabled = homed; button(ox + (cs + g), oy,               cs, cs, b, mv_yp); }
     { Btn b; b.icon = &qqs_i28_arrow_left;  b.enabled = homed; button(ox,            oy + (cs + g),    cs, cs, b, mv_xm); }
-    { Btn b; b.label = "中心"; b.font = &F_S; b.icon = &qqs_i18_focus_centered; b.enabled = homed; button(ox + (cs + g), oy + (cs + g), cs, cs, b, mv_center); }
+    { Btn b; b.label = TR("中心", "Center"); b.font = &F_S; b.icon = &qqs_i18_focus_centered; b.enabled = homed; button(ox + (cs + g), oy + (cs + g), cs, cs, b, mv_center); }
     { Btn b; b.icon = &qqs_i28_arrow_right; b.enabled = homed; button(ox + 2 * (cs + g), oy + (cs + g), cs, cs, b, mv_xp); }
     { Btn b; b.icon = &qqs_i28_arrow_down;  b.enabled = homed; button(ox + (cs + g), oy + 2 * (cs + g), cs, cs, b, mv_ym); }
 
@@ -601,8 +601,8 @@ namespace qqs {
     { Btn b; b.icon = &qqs_i28_arrow_bar_down; b.label = "Z−"; b.enabled = homed; button(162, 133, 56, 75, b, mv_zm); }
 
     // Home / motors off
-    { Btn b; b.icon = &qqs_i28_home;      b.label = "歸零";     button(222, 54, 94, 75, b, mv_home); }
-    { Btn b; b.icon = &qqs_i28_lock_open; b.label = "放鬆馬達"; button(222, 133, 94, 75, b, mv_off); }
+    { Btn b; b.icon = &qqs_i28_home;      b.label = TR("歸零", "Home");     button(222, 54, 94, 75, b, mv_home); }
+    { Btn b; b.icon = &qqs_i28_lock_open; b.label = TR("放鬆馬達", "Motors off"); button(222, 133, 94, 75, b, mv_off); }
 
     // Step
     static const char * const st_lbl[4] = { "0.1 mm", "1 mm", "10 mm", "50 mm" };
@@ -640,18 +640,18 @@ namespace qqs {
     char cmd[64];
     const int fast = _MAX(0, int(bowden()) - 40);
     snprintf_P(cmd, sizeof(cmd), PSTR("M83\nG1 E%d F3000\nG1 E70 F300\nM82\nM117"), fast);
-    if (run(cmd)) ui.set_status("進料中…快送後慢送，看到出料就好");
+    if (run(cmd)) ui.set_status(TR("進料中…看到出料就好", "Loading… fast, then slow"));
     redraw();
   }
   static void fil_unload() {
     if (!noz_ready()) return;
     char cmd[64];
     snprintf_P(cmd, sizeof(cmd), PSTR("M83\nG1 E5 F300\nG1 E-15 F3000\nG4 P2000\nG1 E-%d F3000\nM82\nM117"), _MIN(int(bowden()) + 40, EXTRUDE_MAXLENGTH - 10));
-    if (run(cmd)) ui.set_status("退料中…");
+    if (run(cmd)) ui.set_status(TR("退料中…", "Unloading…"));
     redraw();
   }
-  static void fil_extrude() { if (noz_ready() && run("M83\nG1 E10 F300\nM82\nM117")) ui.set_status("擠出 10 mm"); redraw(); }
-  static void fil_retract() { if (noz_ready() && run("M83\nG1 E-10 F1200\nM82\nM117")) ui.set_status("回抽 10 mm"); redraw(); }
+  static void fil_extrude() { if (noz_ready() && run("M83\nG1 E10 F300\nM82\nM117")) ui.set_status(TR("擠出 10 mm", "Extrude 10 mm")); redraw(); }
+  static void fil_retract() { if (noz_ready() && run("M83\nG1 E-10 F1200\nM82\nM117")) ui.set_status(TR("回抽 10 mm", "Retract 10 mm")); redraw(); }
 
   // --- Bowden calibration ---
   static uint8_t bc_state = 0;   // 0 intro, 1 feeding, 2 result, 3 stopping (waiting for M410)
@@ -679,7 +679,7 @@ namespace qqs {
     bc_e0 = planner.get_axis_position_mm(E_AXIS);
     bc_feed(false);
     bc_state = 1;
-    ui.set_status("送料中…看到噴嘴出料就按「出來了」");
+    ui.set_status(TR("送料中…看到噴嘴出料就按「出來了」", "Feeding… tap Out! when it flows"));
     redraw();
   }
   // Stop feeding: drop the pending chunk and let M410 (quick stop) run in G-code context.
@@ -695,7 +695,7 @@ namespace qqs {
   static void bc_out()    { bc_stop(true); }
   static void bc_speed()  { bc_feed(!bc_slow); redraw(); }
   static void bc_cancel() {
-    if (bc_state == 1) { bc_stop(false); ui.set_status("已停止送料"); }
+    if (bc_state == 1) { bc_stop(false); ui.set_status(TR("已停止送料", "Feed stopped")); }
     else if (bc_state == 3) {
       // Normally finishes by itself; only allow leaving if the stop has hung for a while.
       if (ELAPSED(millis(), bc_stop_ms + 6000)) { queue.inject("M410\nM82"); bc_state = 0; ui.goto_screen(filament_screen); }
@@ -708,7 +708,7 @@ namespace qqs {
       fc_settings[0].load_length = bc_len;
       fc_settings[0].unload_length = bc_len + 40;
     #endif
-    ui.set_status(settings.save() ? "管長已存檔" : "存檔失敗");
+    ui.set_status(settings.save() ? TR("管長已存檔", "Bowden length saved") : TR("存檔失敗", "Save failed"));
     bc_state = 0;
     ui.goto_screen(filament_screen);
   }
@@ -719,60 +719,60 @@ namespace qqs {
     if (bc_state == 1) {
       // The length is read from the stepper position, so the cut-short part of a move doesn't count.
       const bool idle = !queue.has_commands_queued() && !planner.has_blocks_queued() && ELAPSED(millis(), bc_cmd_ms + 1000);
-      if (bc_fed() > BC_MAX_MM - 5) { bc_stop(false); ui.set_status("送了 1500 mm 還沒出料，已停止"); }
+      if (bc_fed() > BC_MAX_MM - 5) { bc_stop(false); ui.set_status(TR("1500 mm 沒出料，已停止", "1500 mm, no flow: stopped")); }
       else if (idle) bc_feed(bc_slow);   // a slow 150 mm leg ran out: keep going
     }
     else if (bc_state == 3 && ((!queue.has_commands_queued() && !planner.has_blocks_queued()) || ELAPSED(millis(), bc_stop_ms + 5000))) {
       bc_len = bc_fed();
       bc_state = bc_done ? 2 : 0;
-      if (bc_done) ui.set_status("量好了，確認後存檔");
+      if (bc_done) ui.set_status(TR("量好了，確認後存檔", "Measured, check and save"));
       redraw();
     }
     if (!live(next_ms, bc_state == 1 ? 250 : 1000)) return;
 
     touch.clear();
-    header("管長校正", bc_cancel);
+    header(TR("管長校正", "Bowden"), bc_cancel);
     canvas(0, HEADER_H, TFT_WIDTH, 132, C_BG);
     char buf[72];
 
     if (bc_state == 0) {
-      text(10, 6,  F_S, C_TEXT, C_BG, "1. 先「退料」，把料頭剪平，插到剛好被齒輪咬住。");
-      text(10, 26, F_S, C_TEXT, C_BG, "2. 按「開始送料」，看鐵氟龍管裡的料頭往前跑。");
-      text(10, 46, F_S, C_TEXT, C_BG, "3. 快到噴頭按「放慢」，噴嘴一出料按「出來了」。");
-      sprintf_P(buf, PSTR("目前管長 %d mm"), int(bowden()));
+      text(10, 6,  F_S, C_TEXT, C_BG, TR("1. 退料、剪平料頭，插到齒輪咬住。", "1. Unload, cut the tip flat, insert to the gears."));
+      text(10, 26, F_S, C_TEXT, C_BG, TR("2. 按「開始送料」，看管裡的料頭。", "2. Tap Start, watch the tip in the tube."));
+      text(10, 46, F_S, C_TEXT, C_BG, TR("3. 快到噴頭按「放慢」，出料按「出來了」。", "3. Near the head tap Slow; on flow tap Out!"));
+      sprintf_P(buf, TR("目前管長 %d mm", "Bowden now %d mm"), int(bowden()));
       text(10, 74, F_M, C_MUTED, C_BG, buf);
       if (!noz_ready()) {
-        sprintf_P(buf, PSTR("加熱中 %d° / %d°"), thermalManager.wholeDegHotend(0), thermalManager.degTargetHotend(0));
+        sprintf_P(buf, TR("加熱中 %d° / %d°", "Heating %d° / %d°"), thermalManager.wholeDegHotend(0), thermalManager.degTargetHotend(0));
         text(10, 100, F_M, C_WARN, C_BG, buf);
       }
-      Btn c; c.label = "取消"; button(4, 170, 100, 66, c, bc_cancel);
-      Btn b; b.icon = &qqs_i28_chevrons_down; b.label = "開始送料"; b.enabled = noz_ready();
+      Btn c; c.label = TR("取消", "Cancel"); button(4, 170, 100, 66, c, bc_cancel);
+      Btn b; b.icon = &qqs_i28_chevrons_down; b.label = TR("開始送料", "Start"); b.enabled = noz_ready();
       b.fg = C_ACCENT; b.border = C_ACCENT;
       button(108, 170, 208, 66, b, bc_start);
     }
     else if (bc_state == 1 || bc_state == 3) {
-      text_c(0, 6, TFT_WIDTH, F_S, C_MUTED, C_BG, "已送出");
+      text_c(0, 6, TFT_WIDTH, F_S, C_MUTED, C_BG, TR("已送出", "Fed"));
       sprintf_P(buf, PSTR("%d mm"), int(bc_fed()));
       text_c(0, 26, TFT_WIDTH, F_XL, C_TEXT, C_BG, buf);
       text_c(0, 86, TFT_WIDTH, F_S, bc_slow ? C_WARN : C_MUTED, C_BG,
-             bc_slow ? "慢速 5 mm/s：一出料就按「出來了」" : "快速 30 mm/s：料頭快到噴頭時按「放慢」");
+             bc_slow ? TR("慢速 5 mm/s：一出料就按「出來了」", "Slow 5 mm/s: tap Out! when it flows") : TR("快速 30 mm/s：料頭快到噴頭時按「放慢」", "Fast 30 mm/s: tap Slow near the head"));
       const bool run_ = bc_state == 1;
-      Btn c; c.label = run_ ? "停止" : "停止中…"; c.enabled = run_; button(4, 170, 84, 66, c, bc_cancel);
-      Btn sp; sp.icon = bc_slow ? &qqs_i28_chevrons_down : &qqs_i28_player_pause; sp.label = bc_slow ? "加快" : "放慢";
+      Btn c; c.label = run_ ? TR("停止", "Stop") : TR("停止中…", "Stop…"); c.enabled = run_; button(4, 170, 84, 66, c, bc_cancel);
+      Btn sp; sp.icon = bc_slow ? &qqs_i28_chevrons_down : &qqs_i28_player_pause; sp.label = bc_slow ? TR("加快", "Faster") : TR("放慢", "Slow");
       sp.enabled = run_;
       if (!bc_slow) { sp.fg = C_WARN; sp.border = C_WARN; }
       button(100, 170, 104, 66, sp, bc_speed);
-      Btn b; b.icon = &qqs_i28_check; b.label = "出來了！"; b.fg = C_OK; b.border = C_OK; b.enabled = run_;
+      Btn b; b.icon = &qqs_i28_check; b.label = TR("出來了！", "Out!"); b.fg = C_OK; b.border = C_OK; b.enabled = run_;
       button(212, 170, 104, 66, b, bc_out);
     }
     else {
-      text_c(0, 6, TFT_WIDTH, F_S, C_MUTED, C_BG, "量到的管長");
+      text_c(0, 6, TFT_WIDTH, F_S, C_MUTED, C_BG, TR("量到的管長", "Measured length"));
       sprintf_P(buf, PSTR("%d mm"), int(bc_len + 0.5f));
       text_c(0, 26, TFT_WIDTH, F_XL, C_TEXT, C_BG, buf);
-      sprintf_P(buf, PSTR("之後進料：快送 %d mm，再慢送到出料"), _MAX(0, int(bc_len) - 40));
+      sprintf_P(buf, TR("之後進料：快送 %d mm，再慢送到出料", "Load: fast %d mm, then slow"), _MAX(0, int(bc_len) - 40));
       text_c(0, 86, TFT_WIDTH, F_S, C_MUTED, C_BG, buf);
-      Btn r; r.label = "重來"; button(4, 170, 100, 66, r, bc_retry);
-      Btn b; b.icon = &qqs_i28_device_floppy; b.label = "存檔"; b.fg = C_OK; b.border = C_OK;
+      Btn r; r.label = TR("重來", "Redo"); button(4, 170, 100, 66, r, bc_retry);
+      Btn b; b.icon = &qqs_i28_device_floppy; b.label = TR("存檔", "Save"); b.fg = C_OK; b.border = C_OK;
       button(108, 170, 208, 66, b, bc_save);
     }
   }
@@ -789,13 +789,13 @@ namespace qqs {
     if (!live(next_ms, 1000)) return;
 
     touch.clear();
-    header("進退料", go_home_screen);
+    header(TR("進退料", "Filament"), go_home_screen);
 
     const int16_t tgt = thermalManager.degTargetHotend(0), cur = thermalManager.wholeDegHotend(0);
     const bool ready = noz_ready();
     canvas(4, 36, 114, 44, C_TILE);
     frame(0, 0, 114, 44, ready ? C_OK : (tgt ? C_WARN : C_BORDER));
-    text(6, 3, F_S, C_MUTED, C_TILE, ready ? "噴頭 可以進退料" : (tgt ? "噴頭 加熱中" : "噴頭 未加熱"));
+    text(6, 3, F_S, C_MUTED, C_TILE, ready ? TR("噴頭 可以進退料", "Hotend ready") : (tgt ? TR("噴頭 加熱中", "Hotend heating") : TR("噴頭 未加熱", "Hotend cold")));
     char buf[24];
     sprintf_P(buf, tgt ? PSTR("%d° / %d°") : PSTR("%d°"), cur, tgt);
     text(6, 20, F_M, ready ? C_OK : (tgt ? C_WARN : C_TEXT), C_TILE, buf);
@@ -803,15 +803,15 @@ namespace qqs {
     { Btn b; b.label = "PLA";  b.sub = "200°"; if (tgt == 200) { b.fg = C_ACCENT; b.border = C_ACCENT; } button(122, 36, 96, 44, b, fil_pla); }
     { Btn b; b.label = "PETG"; b.sub = "240°"; if (tgt == 240) { b.fg = C_ACCENT; b.border = C_ACCENT; } button(222, 36, 94, 44, b, fil_petg); }
 
-    { Btn b; b.icon = &qqs_i28_arrow_big_down_lines; b.label = "進料";
+    { Btn b; b.icon = &qqs_i28_arrow_big_down_lines; b.label = TR("進料", "Load");
       const bool cal = bowden_calibrated();
-      b.sub = !cal ? "先做管長校正" : (ready ? nullptr : "加熱後可用"); b.enabled = ready && cal; button(4, 86, 154, 70, b, fil_load); }
-    { Btn b; b.icon = &qqs_i28_arrow_big_up_lines;   b.label = "退料"; b.sub = ready ? nullptr : "加熱後可用"; b.enabled = ready; button(162, 86, 154, 70, b, fil_unload); }
+      b.sub = !cal ? TR("先做管長校正", "Measure Bowden first") : (ready ? nullptr : TR("加熱後可用", "Heat first")); b.enabled = ready && cal; button(4, 86, 154, 70, b, fil_load); }
+    { Btn b; b.icon = &qqs_i28_arrow_big_up_lines;   b.label = TR("退料", "Unload"); b.sub = ready ? nullptr : TR("加熱後可用", "Heat first"); b.enabled = ready; button(162, 86, 154, 70, b, fil_unload); }
 
-    { Btn b; b.icon = &qqs_i18_chevrons_down; b.label = "擠出"; b.sub = "10 mm"; b.enabled = ready; button(4, 162, 102, 74, b, fil_extrude); }
-    { Btn b; b.icon = &qqs_i18_chevrons_up;   b.label = "回抽"; b.sub = "10 mm"; b.enabled = ready; button(110, 162, 102, 74, b, fil_retract); }
+    { Btn b; b.icon = &qqs_i18_chevrons_down; b.label = TR("擠出", "Extrude"); b.sub = "10 mm"; b.enabled = ready; button(4, 162, 102, 74, b, fil_extrude); }
+    { Btn b; b.icon = &qqs_i18_chevrons_up;   b.label = TR("回抽", "Retract"); b.sub = "10 mm"; b.enabled = ready; button(110, 162, 102, 74, b, fil_retract); }
     sprintf_P(buf, PSTR("%d mm"), int(bowden()));
-    { Btn b; b.icon = &qqs_i18_ruler_2; b.label = "管長校正"; b.sub = buf; button(216, 162, 100, 74, b, fil_bowden); }
+    { Btn b; b.icon = &qqs_i18_ruler_2; b.label = TR("管長校正", "Bowden"); b.sub = buf; button(216, 162, 100, 74, b, fil_bowden); }
   }
 
   // =========================================================================
@@ -824,7 +824,7 @@ namespace qqs {
   static void info_screen() {
     if (!ui.should_draw()) return;
     touch.clear();
-    header("機器資訊", go_settings);
+    header(TR("機器資訊", "Info"), go_settings);
     info_tabs(0);
     canvas(0, HEADER_H + 32, TFT_WIDTH, TFT_HEIGHT - HEADER_H - 32, C_BG);
     char v[64], a[16], b[16], c[16];
@@ -834,35 +834,35 @@ namespace qqs {
       text(118, y, F_S, C_TEXT, C_BG, val);
       y += 18;
     };
-    row("韌體", "Marlin " QQS_FW_VERSION " (QQS-Pro)");
+    row(TR("韌體", "Firmware"), "Marlin " QQS_FW_VERSION " (QQS-Pro)");
     #ifdef MKS_WIFI
       if (mks_wifi_net_state == 1) sprintf_P(v, PSTR("%u.%u.%u.%u"), mks_wifi_ip[0], mks_wifi_ip[1], mks_wifi_ip[2], mks_wifi_ip[3]);
-      else strcpy(v, "未連線");
+      else strcpy(v, TR("未連線", "Offline"));
       row("Wi-Fi", v);
     #endif
-    sprintf_P(v, PSTR("%s mm"), f2(a, delta_height));                                   row("高度 H", v);
-    sprintf_P(v, PSTR("X%s  Y%s  Z%s"), f2(a, delta_endstop_adj.a), f2(b, delta_endstop_adj.b), f2(c, delta_endstop_adj.c)); row("塔柱偏移", v);
-    sprintf_P(v, PSTR("R %s   L %s"), f2(a, delta_radius), f2(b, delta_diagonal_rod)); row("半徑／連桿", v);
-    sprintf_P(v, PSTR("%s mm"), fmt_signed2(qqs_settings.layer_offset));                row("第一層偏移", v);
-    sprintf_P(v, PSTR("%s"), f2(a, planner.settings.axis_steps_per_mm[E_AXIS]));       row("E 步數", v);
-    sprintf_P(v, PSTR("%d mm"), int(bowden()));                                          row("Bowden 管長", v);
+    sprintf_P(v, PSTR("%s mm"), f2(a, delta_height));                                   row(TR("高度 H", "Height H"), v);
+    sprintf_P(v, PSTR("X%s  Y%s  Z%s"), f2(a, delta_endstop_adj.a), f2(b, delta_endstop_adj.b), f2(c, delta_endstop_adj.c)); row(TR("塔柱偏移", "Tower offsets"), v);
+    sprintf_P(v, PSTR("R %s   L %s"), f2(a, delta_radius), f2(b, delta_diagonal_rod)); row(TR("半徑／連桿", "Radius / rod"), v);
+    sprintf_P(v, PSTR("%s mm"), fmt_signed2(qqs_settings.layer_offset));                row(TR("第一層偏移", "First-layer offset"), v);
+    sprintf_P(v, PSTR("%s"), f2(a, planner.settings.axis_steps_per_mm[E_AXIS]));       row(TR("E 步數", "E steps"), v);
+    sprintf_P(v, PSTR("%d mm"), int(bowden()));                                          row(TR("Bowden 管長", "Bowden length"), v);
   }
 
   static void reset_confirm() {
     settings.reset();
-    ui.set_status(settings.save() ? "已恢復預設並存檔" : "已恢復預設（存檔失敗）");
+    ui.set_status(settings.save() ? TR("已恢復預設並存檔", "Defaults restored, saved") : TR("已恢復預設（存檔失敗）", "Defaults restored (save failed)"));
     ui.return_to_status();
   }
   static void reset_screen() {
     if (!ui.should_draw()) return;
     touch.clear();
-    header("恢復預設", go_settings);
+    header(TR("恢復預設", "Defaults"), go_settings);
     canvas(0, HEADER_H, TFT_WIDTH, 110, C_BG);
-    text_c(0, 14, TFT_WIDTH, F_L, C_TEXT, C_BG, "恢復成韌體預設值？");
-    text_c(0, 52, TFT_WIDTH, F_S, C_MUTED, C_BG, "校準值、PID、E 步數、管長都會改回預設並存檔。");
-    text_c(0, 72, TFT_WIDTH, F_S, C_MUTED, C_BG, "預設的高度與塔柱偏移就是目前校準好的值。");
-    Btn c; c.icon = &qqs_i28_x; c.label = "取消"; button(4, 150, 154, 84, c, go_settings);
-    Btn s; s.icon = &qqs_i28_restore; s.label = "恢復預設"; s.fg = C_STOP; s.border = C_STOP; s.bg = C_STOPBG;
+    text_c(0, 14, TFT_WIDTH, F_L, C_TEXT, C_BG, TR("恢復成韌體預設值？", "Restore firmware defaults?"));
+    if (QQS_DEV) text_c(0, 52, TFT_WIDTH, F_S, C_MUTED, C_BG, TR("校準值、PID、E 步數、管長都會改回預設並存檔。", "Calibration, PID, E steps, Bowden reset and saved."));
+    if (QQS_DEV) text_c(0, 72, TFT_WIDTH, F_S, C_MUTED, C_BG, TR("預設的高度與塔柱偏移就是目前校準好的值。", "Default H and offsets are the current calibration."));
+    Btn c; c.icon = &qqs_i28_x; c.label = TR("取消", "Cancel"); button(4, 150, 154, 84, c, go_settings);
+    Btn s; s.icon = &qqs_i28_restore; s.label = TR("恢復預設", "Defaults"); s.fg = C_STOP; s.border = C_STOP; s.bg = C_STOPBG;
     button(162, 150, 154, 84, s, reset_confirm);
   }
 
@@ -875,22 +875,22 @@ namespace qqs {
     save_feedback_poll();
     if (!live(next_ms, 60000)) return;     // kept alive so the save feedback can time out
     touch.clear();
-    header("設定", go_home_screen);
+    header(TR("設定", "Settings"), go_home_screen);
     save_button(258, 3, 58, HEADER_H - 7, set_save);
 
     struct Tile { const qqs_bitmap_t *icon; const char *label; const char *sub; screenFunc_t cb; };
-    static const Tile tiles[12] = {
-      { &qqs_i18_ruler_measure,   "手動校準", nullptr,  go_cal },
-      { &qqs_i18_target,          "自動校準", "需探頭", go_probe },
-      { &qqs_i18_grid_dots,       "自動網格", "需探頭", go_mesh },
-      { &qqs_i18_arrows_vertical, "Z 偏移",   nullptr,  go_zoff },
-      { &qqs_i18_chart_line,      "PID 調整", nullptr,  go_pid },
-      { &qqs_i18_adjustments,     "機器參數", nullptr,  go_params },
-      { &qqs_i18_toggle_right,    "功能開關", nullptr,  go_toggles },
+    const Tile tiles[12] = {
+      { &qqs_i18_ruler_measure,   TR("手動校準", "Manual"), nullptr,  go_cal },
+      { &qqs_i18_target,          TR("自動校準", "Auto Cal"), TR("需探頭", "Need probe"), go_probe },
+      { &qqs_i18_grid_dots,       TR("自動網格", "Mesh"), TR("需探頭", "Need probe"), go_mesh },
+      { &qqs_i18_arrows_vertical, TR("Z 偏移", "Z Offset"),   nullptr,  go_zoff },
+      { &qqs_i18_chart_line,      TR("PID 調整", "PID Tune"), nullptr,  go_pid },
+      { &qqs_i18_adjustments,     TR("機器參數", "Machine"), nullptr,  go_params },
+      { &qqs_i18_toggle_right,    TR("功能開關", "Features"), nullptr,  go_toggles },
       { &qqs_i18_terminal_2,      "G-code",   nullptr,  go_term },
-      { &qqs_i18_hand_finger,     "觸控校準", nullptr,  go_touch_cal },
-      { &qqs_i18_info_circle,     "機器資訊", nullptr,  go_info },
-      { &qqs_i18_restore,         "恢復預設", nullptr,  go_reset },
+      { &qqs_i18_hand_finger,     TR("觸控校準", "Touch"), nullptr,  go_touch_cal },
+      { &qqs_i18_info_circle,     TR("機器資訊", "Info"), nullptr,  go_info },
+      { &qqs_i18_restore,         TR("恢復預設", "Defaults"), nullptr,  go_reset },
       { nullptr,                  nullptr,    nullptr,  nullptr },   // free (was Marlin's menu): v3.3 machine auto tune
     };
     for (uint8_t i = 0; i < 12; i++) {
@@ -915,7 +915,7 @@ namespace qqs {
     text(28, 4, F_S, C_MUTED, C_TILE, label);
     char v[12]; sprintf_P(v, PSTR("%d°"), cur);
     char t[12];
-    if (heating) sprintf_P(t, PSTR("→%d°"), target); else strcpy(t, "關");
+    if (heating) sprintf_P(t, PSTR("→%d°"), target); else strcpy(t, TR("關", "Off"));
     if (compact) {
       text_r(w - 6, 4, F_S, heating ? C_ACCENT : C_DIM, C_TILE, t);
       text(8, 22, F_M, vc, C_TILE, v);
@@ -932,15 +932,15 @@ namespace qqs {
     canvas(x, y, w, h, C_TILE);
     frame(0, 0, w, h, p ? C_COLD : C_BORDER);
     bitmap(6, 5, qqs_i18_propeller, p ? C_COLD : C_MUTED, C_TILE);
-    text(28, 4, F_S, C_MUTED, C_TILE, "風扇");
-    if (compact) text(8, 22, F_M, p ? C_TEXT : C_MUTED, C_TILE, p ? fmt_int(p, "%") : "關");
-    else         text(8, 24, F_L, p ? C_TEXT : C_MUTED, C_TILE, p ? fmt_int(p, "%") : "關");
+    text(28, 4, F_S, C_MUTED, C_TILE, TR("風扇", "Fan"));
+    if (compact) text(8, 22, F_M, p ? C_TEXT : C_MUTED, C_TILE, p ? fmt_int(p, "%") : TR("關", "Off"));
+    else         text(8, 24, F_L, p ? C_TEXT : C_MUTED, C_TILE, p ? fmt_int(p, "%") : TR("關", "Off"));
     touch.add_control(BUTTON, x, y, w, h, (intptr_t)go_fan);
   }
 
   static void cards(int16_t y, int16_t h, bool compact) {
-    temp_card(4,   y, 101, h, compact, qqs_i18_temperature, "噴頭", thermalManager.wholeDegHotend(0), thermalManager.degTargetHotend(0), go_nozzle);
-    temp_card(110, y, 101, h, compact, qqs_i18_bed,         "熱床", thermalManager.wholeDegBed(),     thermalManager.degTargetBed(),      go_bed);
+    temp_card(4,   y, 101, h, compact, qqs_i18_temperature, TR("噴頭", "Hotend"), thermalManager.wholeDegHotend(0), thermalManager.degTargetHotend(0), go_nozzle);
+    temp_card(110, y, 101, h, compact, qqs_i18_bed,         TR("熱床", "Bed"), thermalManager.wholeDegBed(),     thermalManager.degTargetBed(),      go_bed);
     fan_card (216, y, 100, h, compact);
   }
 
@@ -953,16 +953,16 @@ namespace qqs {
 
     struct Tile { const qqs_bitmap_t *icon; const char *label; const char *sub; screenFunc_t cb; };
     static char preheat_sub[12];
-    sprintf_P(preheat_sub, PSTR("%d／%d"), PREHEAT_NOZZLE, PREHEAT_BED);
+    sprintf_P(preheat_sub, TR("%d／%d", "%d/%d"), PREHEAT_NOZZLE, PREHEAT_BED);
     const Tile tiles[8] = {
-      { &qqs_i28_printer,        "列印",   nullptr,     act_print    },
-      { &qqs_i28_flame,          "預熱",   preheat_sub, act_preheat  },
-      { &qqs_i28_snowflake,      "降溫",   nullptr,     act_cool     },
-      { &qqs_i28_home,           "歸零",   nullptr,     act_home     },
-      { &qqs_i28_arrows_move,    "移動",   nullptr,     act_move     },
-      { &qqs_i28_arrows_down_up, "進退料", nullptr,     act_filament },
+      { &qqs_i28_printer,        TR("列印", "Print"),   nullptr,     act_print    },
+      { &qqs_i28_flame,          TR("預熱", "Preheat"),   preheat_sub, act_preheat  },
+      { &qqs_i28_snowflake,      TR("降溫", "Cool"),   nullptr,     act_cool     },
+      { &qqs_i28_home,           TR("歸零", "Home"),   nullptr,     act_home     },
+      { &qqs_i28_arrows_move,    TR("移動", "Move"),   nullptr,     act_move     },
+      { &qqs_i28_arrows_down_up, TR("進退料", "Filament"), nullptr,     act_filament },
       { &qqs_i28_terminal_2,     "G-code", nullptr,     go_term      },
-      { &qqs_i28_settings,       "設定",   nullptr,     act_settings },
+      { &qqs_i28_settings,       TR("設定", "Settings"),   nullptr,     act_settings },
     };
     for (uint8_t i = 0; i < 8; i++) {
       const int16_t col = i % 4, row = i / 4;
@@ -1026,10 +1026,10 @@ namespace qqs {
   static void act_pause() {
     if (stopping || !card.isFileOpen()) return;
     if (printingIsPaused()) {
-      if (thermalManager.degTargetHotend(0) < EXTRUDE_MINTEMP) { ui.set_status("噴頭沒在加熱，先把溫度設回去"); redraw(); return; }
-      if (run("M2001")) ui.set_status("回到原位…");
+      if (thermalManager.degTargetHotend(0) < EXTRUDE_MINTEMP) { ui.set_status(TR("噴頭沒在加熱，先把溫度設回去", "Hotend is off, set the temp first")); redraw(); return; }
+      if (run("M2001")) ui.set_status(TR("回到原位…", "Returning…"));
     }
-    else                    { if (run("M2000")) ui.set_status("停靠中…"); }
+    else                    { if (run("M2000")) ui.set_status(TR("停靠中…", "Parking…")); }
     redraw();
   }
 
@@ -1047,7 +1047,7 @@ namespace qqs {
     if ((a == 1) == printingIsPaused()) return 3;
     if (a == 2 && thermalManager.degTargetHotend(0) < EXTRUDE_MINTEMP) return 4;
     if (!run(a == 1 ? "M2000" : "M2001")) return 6;
-    ui.set_status(a == 1 ? "停靠中…" : "回到原位…");
+    ui.set_status(a == 1 ? TR("停靠中…", "Parking…") : TR("回到原位…", "Returning…"));
     redraw();
     return 0;
   }
@@ -1189,11 +1189,11 @@ namespace qqs {
       text_r(pw - 6, 4, F_XL, C_TEXT, C_BG, fmt_int(pct, "%"));
       char buf[24];
       duration_t elapsed = print_job_timer.duration();
-      sprintf_P(buf, PSTR("已印 %s"), fmt_hm(elapsed.value));
+      sprintf_P(buf, TR("已印 %s", "Elapsed %s"), fmt_hm(elapsed.value));
       text_r(pw - 6, 52, F_S, C_TEXT, C_BG, buf);
       #if ENABLED(SHOW_REMAINING_TIME)
         const uint32_t rem = ui.get_remaining_time();
-        if (rem) sprintf_P(buf, PSTR("剩餘 %s"), fmt_hm(rem)); else strcpy(buf, "剩餘 --:--");
+        if (rem) sprintf_P(buf, TR("剩餘 %s", "Left %s"), fmt_hm(rem)); else strcpy(buf, TR("剩餘 --:--", "Left --:--"));
         text_r(pw - 6, 68, F_S, C_MUTED, C_BG, buf);
       #endif
     }
@@ -1206,13 +1206,13 @@ namespace qqs {
     // Speed / flow / Z babystep
     constexpr int16_t ry = 167, rh = 34;
     {
-      char sb[16]; sprintf_P(sb, PSTR("速度 %d%%"), feedrate_percentage);
+      char sb[16]; sprintf_P(sb, TR("速度 %d%%", "Speed %d%%"), feedrate_percentage);
       Btn b; b.label = sb; b.font = &F_S;
       if (feedrate_percentage != 100) b.border = C_WARN;
       button(4, ry, 76, rh, b, go_speed);
     }
     {
-      char fb[16]; sprintf_P(fb, PSTR("流量 %d%%"), planner.flow_percentage[0]);
+      char fb[16]; sprintf_P(fb, TR("流量 %d%%", "Flow %d%%"), planner.flow_percentage[0]);
       Btn b; b.label = fb; b.font = &F_S;
       if (planner.flow_percentage[0] != 100) b.border = C_WARN;
       button(84, ry, 76, rh, b, go_flow);
@@ -1221,7 +1221,7 @@ namespace qqs {
       {
         Btn m; m.icon = &qqs_i18_minus;  button(164, ry, 44, rh, m, bs_down);
         canvas(208, ry, 64, rh, C_BG);
-        text_c(0, 0, 64, F_S, C_MUTED, C_BG, "Z 微調");
+        text_c(0, 0, 64, F_S, C_MUTED, C_BG, TR("Z 微調", "Z adjust"));
         text_c(0, 16, 64, F_S, bs_total == 0 ? C_TEXT : C_WARN, C_BG, fmt_signed2(bs_total));
         Btn p; p.icon = &qqs_i18_plus;   button(272, ry, 44, rh, p, bs_up);
       }
@@ -1231,13 +1231,13 @@ namespace qqs {
     constexpr int16_t by = 205, bh = TFT_HEIGHT - by - 2;
     const bool paused = printingIsPaused();
     {
-      Btn b; b.label = paused ? "繼續" : "暫停";
+      Btn b; b.label = paused ? TR("繼續", "Resume") : TR("暫停", "Pause");
       b.enabled = !stopping && card.isFileOpen();
       if (paused) { b.fg = C_OK; b.border = C_OK; }
       button(4, by, 154, bh, b, act_pause);
     }
     {
-      Btn b; b.label = stopping ? "停止中…" : "停止";
+      Btn b; b.label = stopping ? TR("停止中…", "Stop…") : TR("停止", "Stop");
       b.fg = C_STOP; b.border = C_STOP; b.enabled = !stopping;
       button(162, by, 154, bh, b, go_stop);
     }

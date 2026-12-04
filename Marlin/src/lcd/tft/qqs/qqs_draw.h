@@ -6,6 +6,7 @@
 #include "../../../inc/MarlinConfigPre.h"
 #include "qqs_font.h"
 #include "qqs_assets.h"
+#include "qqs_settings.h"
 
 typedef void (*screenFunc_t)();
 

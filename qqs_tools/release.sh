@@ -88,7 +88,14 @@ fi
 if [ -n "${DRY:-}" ]; then echo "DRY: skipping the GitHub mirror"; PUB=; fi
 if [ -n "$PUB" ]; then
 P=/tmp/release_$TAG.patch
-git format-patch -1 "$TAG" --stdout > "$P"
+# several commits since the previous tag of this kind (v* / QQS*): squash them into one mirror commit
+PT=$(git describe --tags --abbrev=0 --match "${TAG%%[0-9]*}*" "$TAG^" 2>/dev/null || true)
+if [ -n "$PT" ] && [ "$(git rev-list --count "$PT..$TAG")" -gt 1 ]; then
+  SQ=$(git log -1 --format=%B "$TAG" | git commit-tree "$TAG^{tree}" -p "$PT")
+  git format-patch -1 "$SQ" --stdout > "$P"
+else
+  git format-patch -1 "$TAG" --stdout > "$P"
+fi
 # secrets guard: no module backups, no big binaries
 if grep -qE '^diff --git a/.*(ESPBAK|\.BIN|\.bin) ' "$P"; then die "patch adds a .bin / ESPBAK file; not pushing"; fi
 [ "$(stat -c %s "$P")" -lt 2000000 ] || die "patch over 2 MB; check before pushing"

@@ -13,9 +13,18 @@ typedef struct __attribute__((__packed__)) {
   uint8_t show_remeasure_diff; // calibration: show the difference after "re-home and measure again"
   uint8_t probe_installed;     // sensor page: show the probe as installed (0 = dashed "not installed")
   uint8_t anim_off;            // printing screen: still picture instead of the animation
-  uint8_t reserved[6];
+  uint8_t lang;                // v3.2.29 i18n: 0 = 中文, 1 = English (was reserved[0]: old EEPROM reads 0)
+  uint8_t lang_set;            // v3.2.29 i18n: the language was picked once (0 = ask at power-up)
+  uint8_t reserved[4];
 } qqs_settings_t;
 
 extern qqs_settings_t qqs_settings;
 
 void qqs_settings_reset();
+
+// v3.2.29 i18n: every UI string is a pair, picked at draw time. Both live in flash (~14 KB of English).
+#define TR(zh, en) (qqs_settings.lang ? (en) : (zh))
+// Developer build: extra diagnostics and explanations (George's machine). 0 for the public release.
+#ifndef QQS_DEV
+  #define QQS_DEV 1
+#endif

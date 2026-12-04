@@ -6,6 +6,7 @@
 #if ENABLED(QQS_UI)
 
 #include "qqs_motion.h"
+#include "qqs_settings.h"
 #include "../../../module/motion.h"
 #include "../../../module/delta.h"
 #include "../../../module/planner.h"
@@ -89,9 +90,9 @@ void qqs_M2000() {
   #if ENABLED(ADVANCED_PAUSE_FEATURE)
     if (did_pause_print) return;
     const xyz_pos_t park = qqs::park_point(current_position);
-    ui.set_status("停靠中…");
+    ui.set_status(TR("停靠中…", "Parking…"));
     pause_print(-(PAUSE_PARK_RETRACT_LENGTH), park, false, 0);
-    ui.set_status("已暫停，按「繼續」接著印");
+    ui.set_status(TR("已暫停，按「繼續」接著印", "Paused, tap Resume to continue"));
   #endif
 }
 
@@ -131,9 +132,9 @@ void qqs_M2010() {
 void qqs_M2001() {
   #if ENABLED(ADVANCED_PAUSE_FEATURE)
     if (!did_pause_print) return;
-    ui.set_status("回到原位…");
+    ui.set_status(TR("回到原位…", "Returning…"));
     qqs_resume_unpark();
-    ui.set_status("繼續列印");
+    ui.set_status(TR("繼續列印", "Resume Print"));
   #endif
 }
 

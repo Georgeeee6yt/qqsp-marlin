@@ -61,8 +61,8 @@ namespace qqs {
     canvas(0, y, TFT_WIDTH, 22, C_BG);
     char v[32];
     const int16_t t = thermalManager.degTargetHotend(0);
-    if (t) sprintf_P(v, PSTR("噴頭 %d°／%d°"), thermalManager.wholeDegHotend(0), t);
-    else   sprintf_P(v, PSTR("噴頭 %d°（關）"), thermalManager.wholeDegHotend(0));
+    if (t) sprintf_P(v, TR("噴頭 %d°／%d°", "Hotend %d°/%d°"), thermalManager.wholeDegHotend(0), t);
+    else   sprintf_P(v, TR("噴頭 %d°（關）", "Hotend %d° (off)"), thermalManager.wholeDegHotend(0));
     text_c(0, 0, TFT_WIDTH, F_M, t && thermalManager.wholeDegHotend(0) + 5 < t ? C_WARN : C_TEXT, C_BG, v);
   }
   static uint16_t temp_sig() { return uint16_t((thermalManager.wholeDegHotend(0) & 0x1FF) | (uint16_t(thermalManager.degTargetHotend(0) > 0) << 15)); }
@@ -105,25 +105,25 @@ namespace qqs {
 
       const char *title;
       switch (pause_mode) {
-        case PAUSE_MODE_LOAD_FILAMENT:   title = "進料"; break;
-        case PAUSE_MODE_UNLOAD_FILAMENT: title = "退料"; break;
-        case PAUSE_MODE_PAUSE_PRINT:     title = "暫停"; break;
-        default:                         title = "換料"; break;
+        case PAUSE_MODE_LOAD_FILAMENT:   title = TR("進料", "Load"); break;
+        case PAUSE_MODE_UNLOAD_FILAMENT: title = TR("退料", "Unload"); break;
+        case PAUSE_MODE_PAUSE_PRINT:     title = TR("暫停", "Pause"); break;
+        default:                         title = TR("換料", "Filament Change"); break;
       }
       const char *msg = "", *hint = nullptr, *btn = nullptr;
       switch (pz_msg) {
-        case PAUSE_MESSAGE_PARKING:  msg = "移到停放位置…"; break;
-        case PAUSE_MESSAGE_CHANGING: msg = "準備換料…"; break;
-        case PAUSE_MESSAGE_UNLOAD:   msg = "退料中…"; break;
-        case PAUSE_MESSAGE_WAITING:  msg = "已暫停"; hint = "按「繼續」接著印"; btn = "繼續"; break;
-        case PAUSE_MESSAGE_INSERT:   msg = "請放入新的料"; hint = "料頭插到擠出機，再按「繼續」"; btn = "繼續"; break;
-        case PAUSE_MESSAGE_LOAD:     msg = "進料中…"; break;
-        case PAUSE_MESSAGE_PURGE:    msg = "擠出清料中…"; hint = "出來的顏色對了可以先停"; btn = "停止擠出"; break;
-        case PAUSE_MESSAGE_RESUME:   msg = "準備繼續列印…"; break;
-        case PAUSE_MESSAGE_HEAT:     msg = "噴頭已降溫"; hint = "按「加熱」回到原本的溫度"; btn = "加熱"; break;
-        case PAUSE_MESSAGE_HEATING:  msg = "噴頭加熱中，請稍候…"; break;
-        case PAUSE_MESSAGE_OPTION:   msg = still_out ? "感測器還是顯示沒料" : "要再擠一點，還是繼續？";
-                                     hint = still_out ? "沒有斷料感測器就把它關掉" : nullptr; break;
+        case PAUSE_MESSAGE_PARKING:  msg = TR("移到停放位置…", "Moving to park…"); break;
+        case PAUSE_MESSAGE_CHANGING: msg = TR("準備換料…", "Preparing…"); break;
+        case PAUSE_MESSAGE_UNLOAD:   msg = TR("退料中…", "Unloading…"); break;
+        case PAUSE_MESSAGE_WAITING:  msg = TR("已暫停", "Paused"); hint = TR("按「繼續」接著印", "Tap Resume to continue"); btn = TR("繼續", "Resume"); break;
+        case PAUSE_MESSAGE_INSERT:   msg = TR("請放入新的料", "Insert new filament"); hint = TR("料頭插到擠出機，再按「繼續」", "Feed it to the extruder, tap Resume"); btn = TR("繼續", "Resume"); break;
+        case PAUSE_MESSAGE_LOAD:     msg = TR("進料中…", "Loading…"); break;
+        case PAUSE_MESSAGE_PURGE:    msg = TR("擠出清料中…", "Purging…"); hint = TR("出來的顏色對了可以先停", "Stop once the color is right"); btn = TR("停止擠出", "Stop Purge"); break;
+        case PAUSE_MESSAGE_RESUME:   msg = TR("準備繼續列印…", "Resuming…"); break;
+        case PAUSE_MESSAGE_HEAT:     msg = TR("噴頭已降溫", "Hotend cooled down"); hint = TR("按「加熱」回到原本的溫度", "Tap Heat to restore the temp"); btn = TR("加熱", "Heat"); break;
+        case PAUSE_MESSAGE_HEATING:  msg = TR("噴頭加熱中，請稍候…", "Hotend heating, please wait…"); break;
+        case PAUSE_MESSAGE_OPTION:   msg = still_out ? TR("感測器還是顯示沒料", "Sensor still reads empty") : TR("要再擠一點，還是繼續？", "Purge more, or resume?");
+                                     hint = still_out ? TR("沒有斷料感測器就把它關掉", "No runout sensor? Turn it off") : nullptr; break;
         default: break;
       }
 
@@ -135,16 +135,16 @@ namespace qqs {
       nozzle_line(HEADER_H + 92);
 
       if (pz_msg == PAUSE_MESSAGE_OPTION) {
-        Btn m; m.icon = &qqs_i18_arrow_big_down_lines; m.label = "再擠一點";
+        Btn m; m.icon = &qqs_i18_arrow_big_down_lines; m.label = TR("再擠一點", "Purge More");
         button(4, 180, 154, 56, m, pz_more);
         #if HAS_FILAMENT_SENSOR
           if (still_out) {
-            Btn s; s.icon = &qqs_i18_toggle_right; s.label = "關閉感測器"; s.fg = C_WARN; s.border = C_WARN;
+            Btn s; s.icon = &qqs_i18_toggle_right; s.label = TR("關閉感測器", "Sensor Off"); s.fg = C_WARN; s.border = C_WARN;
             button(162, 180, 154, 56, s, pz_sensor_off);
             return;
           }
         #endif
-        Btn r; r.icon = &qqs_i18_player_play; r.label = "繼續"; r.fg = C_ACCENT; r.border = C_ACCENT;
+        Btn r; r.icon = &qqs_i18_player_play; r.label = TR("繼續", "Resume"); r.fg = C_ACCENT; r.border = C_ACCENT;
         button(162, 180, 154, 56, r, pz_resume);
       }
       else if (btn && wait_for_user) {
@@ -216,34 +216,34 @@ namespace qqs {
 
     char v[64];
     if (ws_done) {
-      bar("列印完成");
+      bar(TR("列印完成", "Print Done"));
       canvas(0, HEADER_H, TFT_WIDTH, 146, C_BG);
-      text_c(0, 30, TFT_WIDTH, F_M, C_OK, C_BG, "列印完成");
+      text_c(0, 30, TFT_WIDTH, F_M, C_OK, C_BG, TR("列印完成", "Print Done"));
       const uint32_t t = print_job_timer.duration();
-      if (t >= 3600) sprintf_P(v, PSTR("用時 %u 小時 %u 分"), unsigned(t / 3600), unsigned((t / 60) % 60));
-      else           sprintf_P(v, PSTR("用時 %u 分 %u 秒"), unsigned(t / 60), unsigned(t % 60));
+      if (t >= 3600) sprintf_P(v, TR("用時 %u 小時 %u 分", "Time %u h %u min"), unsigned(t / 3600), unsigned((t / 60) % 60));
+      else           sprintf_P(v, TR("用時 %u 分 %u 秒", "Time %u min %u s"), unsigned(t / 60), unsigned(t % 60));
       text_c(0, 64, TFT_WIDTH, F_S, C_MUTED, C_BG, v);
-      text_c(0, 100, TFT_WIDTH, F_S, C_DIM, C_BG, "噴頭降溫前不要碰列印件");
-      Btn b; b.icon = &qqs_i18_check; b.label = "好"; b.fg = C_ACCENT; b.border = C_ACCENT;
+      text_c(0, 100, TFT_WIDTH, F_S, C_DIM, C_BG, TR("噴頭降溫前不要碰列印件", "Don't touch the print until cool"));
+      Btn b; b.icon = &qqs_i18_check; b.label = TR("好", "OK"); b.fg = C_ACCENT; b.border = C_ACCENT;
       button(4, 180, 312, 56, b, ws_go);
       return;
     }
 
     // Marlin's own messages (language_en) -> Chinese; anything else (M0 text) shown as given
     const char *m = ui.status_message;
-    const char *hint = "按「繼續」接著執行";
-    if (!m || !*m || !strcmp_P(m, GET_TEXT(MSG_USERWAIT))) m = "G-code 要求暫停";
+    const char *hint = TR("按「繼續」接著執行", "Tap Resume to continue");
+    if (!m || !*m || !strcmp_P(m, GET_TEXT(MSG_USERWAIT))) m = TR("G-code 要求暫停", "G-code paused");
     #if ENABLED(PAUSE_BEFORE_DEPLOY_STOW)
-      else if (!strcmp_P(m, GET_TEXT(MSG_MANUAL_DEPLOY))) { m = "請裝上探頭"; hint = "裝好再按「繼續」"; }
-      else if (!strcmp_P(m, GET_TEXT(MSG_MANUAL_STOW)))   { m = "請取下探頭"; hint = "取下再按「繼續」"; }
+      else if (!strcmp_P(m, GET_TEXT(MSG_MANUAL_DEPLOY))) { m = TR("請裝上探頭", "Fit the probe"); hint = TR("裝好再按「繼續」", "Fitted? Tap Resume"); }
+      else if (!strcmp_P(m, GET_TEXT(MSG_MANUAL_STOW)))   { m = TR("請取下探頭", "Remove the probe"); hint = TR("取下再按「繼續」", "Removed? Tap Resume"); }
     #endif
-    bar("等待中");
+    bar(TR("等待中", "Waiting"));
     canvas(0, HEADER_H, TFT_WIDTH, 146, C_BG);
     fit_msg(v, m, F_M, TFT_WIDTH - 16);
     text_c(0, 30, TFT_WIDTH, F_M, C_TEXT, C_BG, v);
     text_c(0, 64, TFT_WIDTH, F_S, C_MUTED, C_BG, hint);
     nozzle_line(HEADER_H + 100);
-    Btn b; b.icon = &qqs_i18_player_play; b.label = "繼續"; b.fg = C_ACCENT; b.border = C_ACCENT;
+    Btn b; b.icon = &qqs_i18_player_play; b.label = TR("繼續", "Resume"); b.fg = C_ACCENT; b.border = C_ACCENT;
     button(4, 180, 312, 56, b, ws_go);
   }
 
@@ -267,7 +267,37 @@ namespace qqs {
     #endif
   }
 
+  // =========================================================================
+  // v3.2.29 i18n: pick the language once (first power-up, or after the settings were reset)
+  // =========================================================================
+
+  static uint8_t ee_err = 0;
+  static void lang_pick(const uint8_t l) {
+    qqs_settings.lang = l; qqs_settings.lang_set = 1;
+    if (!ee_err) queue.inject(F("M500"));   // after an EEPROM mismatch the user decides on saving
+    ui.return_to_status();
+  }
+  static void lang_zh() { lang_pick(0); }
+  static void lang_en() { lang_pick(1); }
+  static void lang_screen() {
+    static millis_t next_ms = 0;
+    ui.defer_status_screen();
+    if (!live(next_ms, 60000)) return;
+    touch.clear();
+    bar("中文 / English");
+    canvas(0, HEADER_H, TFT_WIDTH, TFT_HEIGHT - HEADER_H, C_BG);
+    Btn z; z.label = "中文";    z.fg = C_ACCENT; z.border = C_ACCENT; button(16, 40, 136, 120, z, lang_zh);
+    Btn e; e.label = "English"; e.fg = C_ACCENT; e.border = C_ACCENT; button(168, 40, 136, 120, e, lang_en);
+    canvas(0, HEADER_H + 150, TFT_WIDTH, 40, C_BG);
+    text_c(0, 0, TFT_WIDTH, F_S, C_MUTED, C_BG, "設定 → 功能開關 / Settings → Features");
+  }
+
   void sys_poll() {
+    static bool lang_done = false;
+    if (!lang_done && ui.on_status_screen() && !wait_for_user) {
+      lang_done = true;
+      if (!qqs_settings.lang_set) { ui.goto_screen(lang_screen); return; }
+    }
     #if HAS_LEVELING && DISABLED(AUTO_BED_LEVELING_UBL)
       static bool lev_done = false;       // v3.2.28: leveling back on after power-up if M500 saved it on
       if (!lev_done) {
@@ -298,19 +328,19 @@ namespace qqs {
       ui.defer_status_screen();
       if (!live(next_ms, 60000)) return;
       touch.clear();
-      bar("斷電續印");
+      bar(TR("斷電續印", "Power-Loss Recovery"));
       canvas(0, HEADER_H, TFT_WIDTH, 146, C_BG);
-      text_c(0, 18, TFT_WIDTH, F_M, C_TEXT, C_BG, "上次列印中途斷電");
+      text_c(0, 18, TFT_WIDTH, F_M, C_TEXT, C_BG, TR("上次列印中途斷電", "Power lost during the last print"));
       char v[40]; const char *f = recovery.info.sd_filename;
       uint8_t n = 0;
       for (; f[n] && n < 36; n++) v[n] = (f[n] < 0x20 || f[n] > 0x7E) ? '?' : f[n];
       v[n] = 0;
       text_c(0, 48, TFT_WIDTH, F_S, C_MUTED, C_BG, v);
-      text_c(0, 80, TFT_WIDTH, F_S, C_MUTED, C_BG, "要從中斷的地方接著印嗎？");
-      text_c(0, 98, TFT_WIDTH, F_S, C_DIM, C_BG, "熱床上的列印件不要移動。");
-      Btn c; c.icon = &qqs_i18_x; c.label = "取消";
+      text_c(0, 80, TFT_WIDTH, F_S, C_MUTED, C_BG, TR("要從中斷的地方接著印嗎？", "Resume where it stopped?"));
+      text_c(0, 98, TFT_WIDTH, F_S, C_DIM, C_BG, TR("熱床上的列印件不要移動。", "Don't move the print on the bed."));
+      Btn c; c.icon = &qqs_i18_x; c.label = TR("取消", "Cancel");
       button(4, 180, 154, 56, c, rec_cancel);
-      Btn r; r.icon = &qqs_i18_player_play; r.label = "繼續列印"; r.fg = C_ACCENT; r.border = C_ACCENT;
+      Btn r; r.icon = &qqs_i18_player_play; r.label = TR("繼續列印", "Resume Print"); r.fg = C_ACCENT; r.border = C_ACCENT;
       button(162, 180, 154, 56, r, rec_resume);
     }
 
@@ -322,10 +352,9 @@ namespace qqs {
   // EEPROM mismatch at boot (EEPROM_AUTO_INIT is off): settings are the firmware defaults in RAM
   // =========================================================================
 
-  static uint8_t ee_err = 0;
   static void ee_save() {
     const bool ok = settings.init_eeprom();
-    ui.set_status(ok ? "已存成預設" : "存檔失敗");
+    ui.set_status(ok ? TR("已存成預設", "Saved as default") : TR("存檔失敗", "Save failed"));
     ui.return_to_status();
   }
   static void ee_skip() { ui.return_to_status(); }
@@ -335,18 +364,18 @@ namespace qqs {
     ui.defer_status_screen();
     if (!live(next_ms, 60000)) return;
     touch.clear();
-    bar("EEPROM 資料不符");
+    bar(TR("EEPROM 資料不符", "EEPROM Mismatch"));
     canvas(0, HEADER_H, TFT_WIDTH, 146, C_BG);
-    static const char * const why[5] = { "", "版本不符", "大小不符", "校驗碼錯誤", "資料損壞" };
+    const char * const why[5] = { "", TR("版本不符", "Version mismatch"), TR("大小不符", "Size mismatch"), TR("校驗碼錯誤", "Checksum error"), TR("資料損壞", "Data corrupt") };
     char v[48];
-    sprintf_P(v, PSTR("存的設定讀不進來（%s）"), why[ee_err < 5 ? ee_err : 0]);
+    sprintf_P(v, TR("存的設定讀不進來（%s）", "Saved settings unreadable (%s)"), why[ee_err < 5 ? ee_err : 0]);
     text_c(0, 14, TFT_WIDTH, F_M, C_WARN, C_BG, v);
-    text_c(0, 46, TFT_WIDTH, F_S, C_TEXT, C_BG, "韌體更新後設定格式變了，現在用的是韌體預設值。");
-    text_c(0, 66, TFT_WIDTH, F_S, C_MUTED, C_BG, "按「存成預設」寫入，之後就不會再問；");
-    text_c(0, 84, TFT_WIDTH, F_S, C_MUTED, C_BG, "校準、PID、E 步數要再做一次。");
-    Btn s; s.icon = &qqs_i18_x; s.label = "先不存";
+    text_c(0, 46, TFT_WIDTH, F_S, C_TEXT, C_BG, TR("韌體更新後設定格式變了，現在用的是韌體預設值。", "Settings format changed; firmware defaults in use."));
+    text_c(0, 66, TFT_WIDTH, F_S, C_MUTED, C_BG, TR("按「存成預設」寫入，之後就不會再問；", "Save as Default to stop this message;"));
+    text_c(0, 84, TFT_WIDTH, F_S, C_MUTED, C_BG, TR("校準、PID、E 步數要再做一次。", "redo calibration, PID, E steps."));
+    Btn s; s.icon = &qqs_i18_x; s.label = TR("先不存", "Not now");
     button(4, 180, 154, 56, s, ee_skip);
-    Btn r; r.icon = &qqs_i18_device_floppy; r.label = "存成預設"; r.fg = C_ACCENT; r.border = C_ACCENT;
+    Btn r; r.icon = &qqs_i18_device_floppy; r.label = TR("存成預設", "Save as Default"); r.fg = C_ACCENT; r.border = C_ACCENT;
     button(162, 180, 154, 56, r, ee_save);
   }
 
@@ -357,18 +386,18 @@ namespace qqs {
   // =========================================================================
 
   void touch_cal_text(const uint8_t stage, const bool done, const bool ok) {
-    static const char * const where[4] = { "左上", "左下", "右上", "右下" };
+    const char * const where[4] = { TR("左上", "top left"), TR("左下", "bottom left"), TR("右上", "top right"), TR("右下", "bottom right") };
     char v[48];
     const int16_t y = (TFT_HEIGHT - 40) / 2;
     canvas(40, y, TFT_WIDTH - 80, 40, C_BG);
     if (done) {
-      text_c(0, 0, TFT_WIDTH - 80, F_M, ok ? C_OK : C_STOP, C_BG, ok ? "觸控校準完成" : "觸控校準失敗");
-      text_c(0, 22, TFT_WIDTH - 80, F_S, C_MUTED, C_BG, "點一下回去");
+      text_c(0, 0, TFT_WIDTH - 80, F_M, ok ? C_OK : C_STOP, C_BG, ok ? TR("觸控校準完成", "Touch calibrated") : TR("觸控校準失敗", "Touch cal failed"));
+      text_c(0, 22, TFT_WIDTH - 80, F_S, C_MUTED, C_BG, TR("點一下回去", "Tap to go back"));
     }
     else {
-      sprintf_P(v, PSTR("點一下%s的十字中心"), where[stage < 4 ? stage : 0]);
+      sprintf_P(v, TR("點一下%s的十字中心", "Tap the cross center (%s)"), where[stage < 4 ? stage : 0]);
       text_c(0, 0, TFT_WIDTH - 80, F_M, C_TEXT, C_BG, v);
-      text_c(0, 22, TFT_WIDTH - 80, F_S, C_MUTED, C_BG, "用指甲或觸控筆比較準");
+      text_c(0, 22, TFT_WIDTH - 80, F_S, C_MUTED, C_BG, TR("用指甲或觸控筆比較準", "A fingernail or stylus is more precise"));
     }
   }
 
@@ -390,22 +419,22 @@ namespace qqs {
 
   void kill_text(const char *msg) {
     canvas(0, 30, TFT_WIDTH, 200, C_STOPBG);
-    text_c(0, 0, TFT_WIDTH, F_M, C_TEXT, C_STOPBG, "印表機已停止");
-    text_c(0, 36, TFT_WIDTH, F_M, C_WARN, C_STOPBG, (msg && *msg) ? msg : "錯誤");
-    text_c(0, 80, TFT_WIDTH, F_S, C_TEXT, C_STOPBG, "加熱已全部關閉。");
-    text_c(0, 100, TFT_WIDTH, F_S, C_TEXT, C_STOPBG, "請關機檢查後再重新開機。");
+    text_c(0, 0, TFT_WIDTH, F_M, C_TEXT, C_STOPBG, TR("印表機已停止", "Printer Halted"));
+    text_c(0, 36, TFT_WIDTH, F_M, C_WARN, C_STOPBG, (msg && *msg) ? msg : TR("錯誤", "Error"));
+    text_c(0, 80, TFT_WIDTH, F_S, C_TEXT, C_STOPBG, TR("加熱已全部關閉。", "All heaters off."));
+    text_c(0, 100, TFT_WIDTH, F_S, C_TEXT, C_STOPBG, TR("請關機檢查後再重新開機。", "Power off, check, then restart."));
     if (ks.taken) {
       char v[64];
-      sprintf_P(v, PSTR("停止時 熱床 %d.%d/%d°C　噴頭 %d.%d/%d°C"),   // drawn with F_S
+      sprintf_P(v, TR("停止時 熱床 %d.%d/%d°C　噴頭 %d.%d/%d°C", "At halt: bed %d.%d/%d°C  hotend %d.%d/%d°C"),   // drawn with F_S
                 ks.bed10 / 10, abs(ks.bed10 % 10), ks.bed_t, ks.e10 / 10, abs(ks.e10 % 10), ks.e_t);
       text_c(0, 140, TFT_WIDTH, F_S, C_MUTED, C_STOPBG, v);
       #if ENABLED(MKS_WIFI)
         if (qqs_wdiag.up_end_ms)
-          sprintf_P(v, PSTR("開機 %lu 分　上次上傳後 %lu 秒"), (unsigned long)(ks.ms / 60000UL),   // drawn with F_S
+          sprintf_P(v, TR("開機 %lu 分　上次上傳後 %lu 秒", "Up %lu min  %lu s since upload"), (unsigned long)(ks.ms / 60000UL),   // drawn with F_S
                     (unsigned long)((ks.ms - qqs_wdiag.up_end_ms) / 1000UL));
         else
       #endif
-          sprintf_P(v, PSTR("開機 %lu 分"), (unsigned long)(ks.ms / 60000UL));   // drawn with F_S
+          sprintf_P(v, TR("開機 %lu 分", "Up %lu min"), (unsigned long)(ks.ms / 60000UL));   // drawn with F_S
       text_c(0, 160, TFT_WIDTH, F_S, C_MUTED, C_STOPBG, v);
     }
   }

@@ -9,6 +9,7 @@
 #include "../tft.h"
 #include "../touch.h"
 #include "../../marlinui.h"
+#include "../../../core/serial.h"
 
 #ifdef MKS_WIFI
   extern uint8_t mks_wifi_ip[4];
@@ -63,13 +64,32 @@ uint16_t qqs_text_width(const qqs_font_t *font, const char *str) {
 
 namespace qqs {
 
+  #if QQS_DEV
+    static int16_t cv_w, cv_h;              // current canvas, for the clip check below
+    uint16_t qqs_clip_count;
+  #endif
+
   void canvas(int16_t x, int16_t y, int16_t w, int16_t h, uint16_t bg) {
     tft.canvas(x, y, w, h);
     tft.set_background(bg);
+    TERN_(QQS_DEV, (cv_w = w, cv_h = h));
   }
 
   void text(int16_t x, int16_t y, const qqs_font_t &f, uint16_t color, uint16_t bg, const char *s) {
-    if (s && *s) tft.queue.add_qtext(x, y, &f, color, bg, s);
+    if (!s || !*s) return;
+    tft.queue.add_qtext(x, y, &f, color, bg, s);
+    #if QQS_DEV
+      // v3.2.29 i18n check: text that runs past its canvas gets a red tick at the edge it crosses, and a serial line
+      const int16_t w = int16_t(qqs_text_width(&f, s));
+      if (x < 0 || x + w > cv_w) {
+        qqs_clip_count++;
+        const int16_t ty = constrain(y, int16_t(0), int16_t(cv_h - 1)), th = _MIN(int16_t(f.height), int16_t(cv_h - ty));
+        tft.queue.add_bar(x < 0 ? 0 : cv_w - 3, ty, 3, th, C_STOP);
+        static const char *seen[8]; static uint8_t si;   // print each string once (screens redraw every second)
+        bool dup = false; for (const char *p : seen) dup |= (p == s);
+        if (!dup) { seen[si++ & 7] = s; SERIAL_ECHOLNPGM("QQS clip ", x, "+", w, ">", cv_w, " ", s); }
+      }
+    #endif
   }
 
   void text_c(int16_t x, int16_t y, int16_t w, const qqs_font_t &f, uint16_t color, uint16_t bg, const char *s) {
@@ -112,13 +132,13 @@ namespace qqs {
     char ip[20];
     const qqs_bitmap_t *icon = &qqs_i18_wifi_off;
     uint16_t icolor = C_DIM;
-    const char *label = "Wi-Fi 未連線";
+    const char *label = TR("Wi-Fi 未連線", "Wi-Fi offline");
     #ifdef MKS_WIFI
       if (mks_wifi_net_state == 1) {
         sprintf_P(ip, PSTR("%u.%u.%u.%u"), mks_wifi_ip[0], mks_wifi_ip[1], mks_wifi_ip[2], mks_wifi_ip[3]);
         label = ip; icon = &qqs_i18_wifi; icolor = C_OK;
       }
-      else if (mks_wifi_net_state == 2) label = "Wi-Fi 異常";
+      else if (mks_wifi_net_state == 2) label = TR("Wi-Fi 異常", "Wi-Fi error");
     #endif
     const int16_t lw = width(F_S, label), rx = TFT_WIDTH - 6 - lw;
     const int16_t ix = rx - icon->w - 4;
@@ -137,7 +157,7 @@ namespace qqs {
     canvas(0, 0, TFT_WIDTH, HEADER_H, C_BAR);
     if (back) {   // no back button at all when there is no way back (e.g. while the Wi-Fi module is being flashed)
       bitmap(6, (HEADER_H - qqs_i18_chevron_left.h) / 2, qqs_i18_chevron_left, C_TEXT, C_BAR);
-      text(26, (HEADER_H - F_M.height) / 2, F_M, C_TEXT, C_BAR, "返回");
+      text(26, (HEADER_H - F_M.height) / 2, F_M, C_TEXT, C_BAR, TR("返回", "Back"));
     }
     text_c(0, (HEADER_H - F_M.height) / 2, TFT_WIDTH, F_M, C_TEXT, C_BAR, title);
     fill(0, HEADER_H - 1, TFT_WIDTH, 1, C_BORDER);

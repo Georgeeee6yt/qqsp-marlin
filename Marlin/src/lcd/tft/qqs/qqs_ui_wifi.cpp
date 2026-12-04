@@ -72,7 +72,7 @@ namespace qqs {
     if (!live(next_ms, 1000)) return;
 
     touch.clear();
-    header("機器資訊", go_settings);
+    header(TR("機器資訊", "Info"), go_settings);
     info_tabs(2);
     canvas(0, HEADER_H + 32, TFT_WIDTH, 92, C_BG);
     const qqs_wifi_diag_t &d = qqs_wdiag;
@@ -86,52 +86,52 @@ namespace qqs {
 
     #ifdef MKS_WIFI
       const qqs_wifi_net_t &n = qqs_wnet;
-      if (!n.reports) row("狀態", "還沒收到模組回報", C_WARN);
+      if (!n.reports) row(TR("狀態", "Status"), TR("還沒收到模組回報", "No report from module yet"), C_WARN);
       else if (n.mode == 1) {
-        sprintf_P(v, PSTR("熱點模式　網址 %u.%u.%u.%u"), mks_wifi_ip[0], mks_wifi_ip[1], mks_wifi_ip[2], mks_wifi_ip[3]);
-        row("狀態", v, C_OK);
+        sprintf_P(v, TR("熱點模式　網址 %u.%u.%u.%u", "Hotspot  URL %u.%u.%u.%u"), mks_wifi_ip[0], mks_wifi_ip[1], mks_wifi_ip[2], mks_wifi_ip[3]);
+        row(TR("狀態", "Status"), v, C_OK);
       }
       else if (mks_wifi_net_state == 1) {
-        sprintf_P(v, PSTR("已連線　%u.%u.%u.%u"), mks_wifi_ip[0], mks_wifi_ip[1], mks_wifi_ip[2], mks_wifi_ip[3]);
-        row("狀態", v, C_OK);
+        sprintf_P(v, TR("已連線　%u.%u.%u.%u", "Connected  %u.%u.%u.%u"), mks_wifi_ip[0], mks_wifi_ip[1], mks_wifi_ip[2], mks_wifi_ip[3]);
+        row(TR("狀態", "Status"), v, C_OK);
       }
-      else row("狀態", n.state == 0x0E ? "異常" : "還沒連上網路", n.state == 0x0E ? C_STOP : C_WARN);
+      else row(TR("狀態", "Status"), n.state == 0x0E ? TR("異常", "Error") : TR("還沒連上網路", "Not on a network yet"), n.state == 0x0E ? C_STOP : C_WARN);
 
       if (n.reports) {
         fit(nm, n.ssid, F_S, n.mode == 1 ? 150 : 240);
-        if (n.mode == 1) { sprintf_P(v, PSTR("%s（%s）"), nm, n.key[0] ? "有密碼" : "開放"); row("熱點名稱", v); }
-        else row("網路", *nm ? nm : "（沒有設定）");
+        if (n.mode == 1) { sprintf_P(v, TR("%s（%s）", "%s (%s)"), nm, n.key[0] ? TR("有密碼", "Secured") : TR("開放", "Open")); row(TR("熱點名稱", "Hotspot"), v); }
+        else row(TR("網路", "Network"), *nm ? nm : TR("（沒有設定）", "(not set)"));
       }
-      else row("網路", "—", C_DIM);
+      else row(TR("網路", "Network"), "—", C_DIM);
     #endif
 
-    sprintf_P(v, PSTR("網路 %lu  G-code %lu  檔案 %lu  壞 %lu"), (unsigned long)d.rx_pkt[0], (unsigned long)d.rx_pkt[1],
+    sprintf_P(v, TR("網路 %lu  G-code %lu  檔案 %lu  壞 %lu", "Net %lu  G-code %lu  File %lu  Bad %lu"), (unsigned long)d.rx_pkt[0], (unsigned long)d.rx_pkt[1],
               (unsigned long)d.rx_pkt[2], (unsigned long)(d.rx_bad + d.rx_other));
-    row("收到", v);
-    sprintf_P(v, PSTR("%lu 行　逾時 %lu"), (unsigned long)d.tx_lines, (unsigned long)d.tx_timeouts);
-    row("送出", v, d.tx_timeouts ? C_WARN : C_TEXT);
-    if (!d.up_count) row("上次上傳", "還沒有上傳過", C_DIM);
+    row(TR("收到", "Received"), v);
+    sprintf_P(v, TR("%lu 行　逾時 %lu", "%lu lines  timeouts %lu"), (unsigned long)d.tx_lines, (unsigned long)d.tx_timeouts);
+    row(TR("送出", "Send"), v, d.tx_timeouts ? C_WARN : C_TEXT);
+    if (!d.up_count) row(TR("上次上傳", "Upload"), TR("還沒有上傳過", "No uploads yet"), C_DIM);
     else {
       fit(nm, d.up_name, F_S, 200);
-      sprintf_P(v, PSTR("%s　%s"), d.up_reason == 'O' ? "成功" : "失敗", nm);
-      row("上次上傳", v, d.up_reason == 'O' ? C_OK : C_STOP);
+      sprintf_P(v, TR("%s　%s", "%s  %s"), d.up_reason == 'O' ? TR("成功", "OK") : TR("失敗", "Failed"), nm);
+      row(TR("上次上傳", "Upload"), v, d.up_reason == 'O' ? C_OK : C_STOP);
     }
 
     canvas(0, HEADER_H + 124, TFT_WIDTH, 22, C_BG);
-    text_c(0, 3, TFT_WIDTH, F_S, C_DIM, C_BG, job_active() ? "列印中不能改 Wi-Fi 設定" : "換網路：掃描網路 → 點選 → 輸入密碼");
+    text_c(0, 3, TFT_WIDTH, F_S, C_DIM, C_BG, job_active() ? TR("列印中不能改 Wi-Fi 設定", "Not while printing") : TR("掃描 → 點選 → 輸入密碼", "Scan → pick → password"));
 
-    Btn a; a.icon = &qqs_i18_wifi; a.label = "掃描網路"; a.fg = C_ACCENT; a.border = C_ACCENT; a.enabled = wifi_ok();
+    Btn a; a.icon = &qqs_i18_wifi; a.label = TR("掃描網路", "Scan"); a.fg = C_ACCENT; a.border = C_ACCENT; a.enabled = wifi_ok();
     #ifdef MKS_WIFI
       constexpr screenFunc_t scan_cb = go_scan, ap_cb = go_ap, fwm_cb = go_fwm;
     #else
       constexpr screenFunc_t scan_cb = nullptr, ap_cb = nullptr, fwm_cb = nullptr;
     #endif
     button(4, 180, 75, 56, a, scan_cb);
-    Btn b; b.icon = &qqs_i18_printer; b.label = "熱點模式"; b.enabled = wifi_ok();
+    Btn b; b.icon = &qqs_i18_printer; b.label = TR("熱點模式", "Hotspot"); b.enabled = wifi_ok();
     button(83, 180, 75, 56, b, ap_cb);
-    Btn f; f.icon = &qqs_i18_device_floppy; f.label = "模組韌體"; f.enabled = wifi_ok();
+    Btn f; f.icon = &qqs_i18_device_floppy; f.label = TR("模組韌體", "Module"); f.enabled = wifi_ok();
     button(162, 180, 75, 56, f, fwm_cb);
-    Btn c; c.icon = &qqs_i18_list; c.label = "詳細診斷";
+    Btn c; c.icon = &qqs_i18_list; c.label = TR("詳細診斷", "Diag");
     button(241, 180, 75, 56, c, []{ ui.goto_screen(diag_screen); });
   }
 
@@ -147,7 +147,7 @@ namespace qqs {
     if (!live(next_ms, 1000)) return;
 
     touch.clear();
-    header("Wi-Fi 診斷", go_wifi);
+    header(TR("Wi-Fi 診斷", "Wi-Fi Diagnostics"), go_wifi);
     canvas(0, HEADER_H, TFT_WIDTH, TFT_HEIGHT - HEADER_H, C_BG);
     const qqs_wifi_diag_t &d = qqs_wdiag;
     char v[64];
@@ -158,39 +158,39 @@ namespace qqs {
       y += 17;
     };
 
-    sprintf_P(v, PSTR("網路 %lu  G-code %lu  檔案 %lu  壞 %lu  雜 %lu"), (unsigned long)d.rx_pkt[0], (unsigned long)d.rx_pkt[1],
+    sprintf_P(v, TR("網路 %lu  G-code %lu  檔案 %lu  壞 %lu  雜 %lu", "Net %lu  G-code %lu  File %lu  Bad %lu  Junk %lu"), (unsigned long)d.rx_pkt[0], (unsigned long)d.rx_pkt[1],
               (unsigned long)d.rx_pkt[2], (unsigned long)(d.rx_bad + d.rx_other), (unsigned long)d.rx_stray);
-    row("收到", v);
-    row("最近收到", *d.last_in[d.last_in_i] ? d.last_in[d.last_in_i] : "—", C_COLD);
-    sprintf_P(v, PSTR("%lu 行　逾時 %lu"), (unsigned long)d.tx_lines, (unsigned long)d.tx_timeouts);
-    row("送出", v, d.tx_timeouts ? C_WARN : C_TEXT);
-    row("最近送出", *d.last_out ? d.last_out : "—", C_COLD);
+    row(TR("收到", "Received"), v);
+    row(TR("最近收到", "Last rx"), *d.last_in[d.last_in_i] ? d.last_in[d.last_in_i] : "—", C_COLD);
+    sprintf_P(v, TR("%lu 行　逾時 %lu", "%lu lines  timeouts %lu"), (unsigned long)d.tx_lines, (unsigned long)d.tx_timeouts);
+    row(TR("送出", "Send"), v, d.tx_timeouts ? C_WARN : C_TEXT);
+    row(TR("最近送出", "Last sent"), *d.last_out ? d.last_out : "—", C_COLD);
 
-    if (!d.up_count) { row("上傳", "還沒有上傳過", C_DIM); return; }
+    if (!d.up_count) { row(TR("上傳", "Upload"), TR("還沒有上傳過", "No uploads yet"), C_DIM); return; }
     sprintf_P(v, PSTR("%s  %lu B"), d.up_name, (unsigned long)d.up_size);
-    row("上次上傳", v);
+    row(TR("上次上傳", "Upload"), v);
     const char *why;
     switch (d.up_reason) {
-      case 'O': why = "成功"; break;
-      case 'T': why = d.up_pk ? "中途沒資料了（逾時）" : "完全沒收到資料（逾時）"; break;
-      case 'H': why = "封包開頭錯（速率／雜訊）"; break;
-      case 'S': why = "封包跳號（漏收）"; break;
-      case 'W': why = "寫 SD 失敗"; break;
-      case 'E': why = "DMA 錯誤"; break;
-      case 'Z': why = "收完但大小不符"; break;
-      case 'M': why = "SD 掛載失敗"; break;
-      case 'F': why = "開檔失敗"; break;
-      default:  why = "進行中／未知"; break;
+      case 'O': why = TR("成功", "OK"); break;
+      case 'T': why = d.up_pk ? TR("中途沒資料了（逾時）", "Data stopped (timeout)") : TR("完全沒收到資料（逾時）", "No data at all (timeout)"); break;
+      case 'H': why = TR("封包開頭錯（速率／雜訊）", "Bad packet start (baud/noise)"); break;
+      case 'S': why = TR("封包跳號（漏收）", "Packet skipped (lost)"); break;
+      case 'W': why = TR("寫 SD 失敗", "SD write failed"); break;
+      case 'E': why = TR("DMA 錯誤", "DMA error"); break;
+      case 'Z': why = TR("收完但大小不符", "Size mismatch"); break;
+      case 'M': why = TR("SD 掛載失敗", "SD mount failed"); break;
+      case 'F': why = TR("開檔失敗", "File open failed"); break;
+      default:  why = TR("進行中／未知", "In progress / unknown"); break;
     }
     sprintf_P(v, PSTR("%c %s"), d.up_reason, why);
-    row("結果", v, d.up_reason == 'O' ? C_OK : C_STOP);
-    sprintf_P(v, PSTR("封包 %lu　收 %lu　寫 %lu"), (unsigned long)d.up_pk, (unsigned long)d.up_recv, (unsigned long)d.up_written);
-    row("數量", v);
-    sprintf_P(v, PSTR("剩 %u／1024　SR %04X　IO4 %c"), d.up_cndtr, d.up_sr, d.up_io4 ? 'H' : 'L');
+    row(TR("結果", "Result"), v, d.up_reason == 'O' ? C_OK : C_STOP);
+    sprintf_P(v, TR("封包 %lu　收 %lu　寫 %lu", "Pkts %lu  rx %lu  wr %lu"), (unsigned long)d.up_pk, (unsigned long)d.up_recv, (unsigned long)d.up_written);
+    row(TR("數量", "Count"), v);
+    sprintf_P(v, TR("剩 %u／1024　SR %04X　IO4 %c", "Free %u/1024  SR %04X  IO4 %c"), d.up_cndtr, d.up_sr, d.up_io4 ? 'H' : 'L');
     row("DMA", v);
     sprintf_P(v, PSTR("%02X %02X %02X %02X %02X %02X %02X %02X"), d.up_first[0], d.up_first[1], d.up_first[2], d.up_first[3],
               d.up_first[4], d.up_first[5], d.up_first[6], d.up_first[7]);
-    row("開頭", v);
+    row(TR("開頭", "Head"), v);
   }
 
 #ifdef MKS_WIFI
@@ -267,23 +267,23 @@ namespace qqs {
     scan_sig = sig;
 
     touch.clear();
-    header("選擇網路", scan_back);
+    header(TR("選擇網路", "Select Network"), scan_back);
     canvas(0, HEADER_H, TFT_WIDTH, 154, C_BG);
     char v[64], nm[48];
 
     if (!got) {
       if (secs < 12) {
-        text_c(0, 50, TFT_WIDTH, F_L, C_TEXT, C_BG, "掃描中…");
-        sprintf_P(v, PSTR("%lu 秒"), (unsigned long)secs);
+        text_c(0, 50, TFT_WIDTH, F_L, C_TEXT, C_BG, TR("掃描中…", "Scanning…"));
+        sprintf_P(v, TR("%lu 秒", "%lu s"), (unsigned long)secs);
         text_c(0, 84, TFT_WIDTH, F_S, C_MUTED, C_BG, v);
       }
       else {
-        text_c(0, 40, TFT_WIDTH, F_M, C_WARN, C_BG, "沒收到網路列表");
-        text_c(0, 70, TFT_WIDTH, F_S, C_MUTED, C_BG, "附近沒有網路，或訊號都太弱");
-        text_c(0, 88, TFT_WIDTH, F_S, C_MUTED, C_BG, "（模組不列出 −78 dBm 以下的網路）");
+        text_c(0, 40, TFT_WIDTH, F_M, C_WARN, C_BG, TR("沒收到網路列表", "No network list received"));
+        text_c(0, 70, TFT_WIDTH, F_S, C_MUTED, C_BG, TR("附近沒有網路，或訊號都太弱", "No networks nearby, or all too weak"));
+        text_c(0, 88, TFT_WIDTH, F_S, C_MUTED, C_BG, TR("（模組不列出 −78 dBm 以下的網路）", "(module hides networks below −78 dBm)"));
       }
     }
-    else if (!qqs_wscan.n) text_c(0, 50, TFT_WIDTH, F_M, C_WARN, C_BG, "沒有找到網路");
+    else if (!qqs_wscan.n) text_c(0, 50, TFT_WIDTH, F_M, C_WARN, C_BG, TR("沒有找到網路", "No networks found"));
     else {
       static const screenFunc_t pick[SCAN_ROWS] = { scan_pick<0>, scan_pick<1>, scan_pick<2>, scan_pick<3>, scan_pick<4> };
       const qqs_wifi_net_t &n = qqs_wnet;
@@ -299,7 +299,7 @@ namespace qqs {
         text_r(304, 6, F_S, C_MUTED, C_TILE, v);
         const bool cur = n.mode == 2 && n.state == 0x0A && !strcmp(n.ssid, qqs_wscan.name[i]);
         int16_t room = 304 - dw - 8 - 32;
-        if (cur) { text_r(304 - dw - 8, 6, F_S, C_OK, C_TILE, "已連線"); room -= width(F_S, "已連線") + 8; }
+        if (cur) { text_r(304 - dw - 8, 6, F_S, C_OK, C_TILE, TR("已連線", "Connected")); room -= width(F_S, TR("已連線", "Connected")) + 8; }
         fit(nm, qqs_wscan.name[i], F_M, room);
         text(32, 3, F_M, cur ? C_OK : C_TEXT, C_TILE, nm);
         touch.add_control(BUTTON, 4, y, 312, 28, (intptr_t)pick[r]);
@@ -308,12 +308,12 @@ namespace qqs {
 
     const int16_t by = HEADER_H + 158;
     const uint8_t pages = scan_pages();
-    Btn p; p.label = "上一頁"; p.enabled = got && scan_page > 0;
+    Btn p; p.label = TR("上一頁", "Prev"); p.enabled = got && scan_page > 0;
     button(4, by, 98, 46, p, scan_prev);
-    Btn s; s.label = "重新掃描"; s.fg = C_ACCENT; s.border = C_ACCENT;
-    if (got && pages > 1) { sprintf_P(v, PSTR("第 %u／%u 頁"), scan_page + 1, pages); s.sub = v; }
+    Btn s; s.label = TR("重新掃描", "Rescan"); s.fg = C_ACCENT; s.border = C_ACCENT;
+    if (got && pages > 1) { sprintf_P(v, TR("第 %u／%u 頁", "Page %u/%u"), scan_page + 1, pages); s.sub = v; }
     button(106, by, 108, 46, s, scan_start);
-    Btn q; q.label = "下一頁"; q.enabled = got && scan_page + 1 < pages;
+    Btn q; q.label = TR("下一頁", "Next"); q.enabled = got && scan_page + 1 < pages;
     button(218, by, 98, 46, q, scan_next);
   }
 
@@ -348,11 +348,11 @@ namespace qqs {
     char v[72], nm[48];
     if (kb_for == 0) {
       fit(nm, ws_ssid, F_S, 200);
-      sprintf_P(v, PSTR("網路：%s"), nm);
+      sprintf_P(v, TR("網路：%s", "Network: %s"), nm);
       text(6, 0, F_S, C_MUTED, C_BG, v);
     }
-    else text(6, 0, F_S, kb_bad ? C_STOP : C_MUTED, C_BG, kb_bad ? "熱點密碼要 8 個字以上，或留空" : "熱點密碼：留空＝開放網路，或 8 個字以上");
-    if (kb_len) { sprintf_P(v, PSTR("%u 字"), kb_len); text_r(TFT_WIDTH - 6, 0, F_S, kb_len < 8 ? C_WARN : C_MUTED, C_BG, v); }
+    else text(6, 0, F_S, kb_bad ? C_STOP : C_MUTED, C_BG, kb_bad ? TR("熱點密碼要 8 個字以上，或留空", "Hotspot password: 8+ chars or empty") : TR("熱點密碼：留空＝開放網路，或 8 個字以上", "Hotspot password: empty = open, or 8+ chars"));
+    if (kb_len) { sprintf_P(v, TR("%u 字", "%u chars"), kb_len); text_r(TFT_WIDTH - 6, 0, F_S, kb_len < 8 ? C_WARN : C_MUTED, C_BG, v); }
 
     fill(0, 18, TFT_WIDTH, 28, C_TILE);
     frame(0, 18, TFT_WIDTH, 28, C_ACCENT);
@@ -401,7 +401,7 @@ namespace qqs {
     }
 
     touch.clear();
-    header(kb_for ? "熱點密碼" : "輸入密碼", kb_back);
+    header(kb_for ? TR("熱點密碼", "Hotspot Password") : TR("輸入密碼", "Enter Password"), kb_back);
     kb_draw_field();
 
     static const screenFunc_t key_cb[30] = {
@@ -434,9 +434,9 @@ namespace qqs {
       if (m == kb_mode) { b.fg = C_ACCENT; b.border = C_ACCENT; }
       button(1 + m * 40, y4, 38, h4, b, mode_cb[m]);
     }
-    { Btn b; b.label = "空白"; b.font = &F_S; button(161, y4, 48, h4, b, kb_space); }
+    { Btn b; b.label = TR("空白", "Spc"); b.font = &F_S; button(161, y4, 48, h4, b, kb_space); }
     { Btn b; b.label = "←"; b.fg = C_WARN; button(211, y4, 40, h4, b, kb_bs); }
-    { Btn b; b.label = kb_for ? "確定" : "連線"; b.fg = C_ACCENT; b.border = C_ACCENT; button(253, y4, 66, h4, b, kb_ok); }
+    { Btn b; b.label = kb_for ? TR("確定", "OK") : TR("連線", "Join"); b.fg = C_ACCENT; b.border = C_ACCENT; button(253, y4, 66, h4, b, kb_ok); }
   }
 
   // =========================================================================
@@ -472,28 +472,26 @@ namespace qqs {
     ap_sig = sig;
 
     touch.clear();
-    header("熱點模式", go_wifi);
+    header(TR("熱點模式", "Hotspot"), go_wifi);
     canvas(0, HEADER_H, TFT_WIDTH, 144, C_BG);
-    text(8, 4, F_S, C_MUTED, C_BG, "印表機自己開一個 Wi-Fi，手機或電腦直接連它，");
-    text(8, 20, F_S, C_MUTED, C_BG, "不用經過家裡的路由器。");
+    text(8, 4, F_S, C_MUTED, C_BG, TR("印表機自己開一個 Wi-Fi，手機或電腦直接連它，", "The printer makes its own Wi-Fi; connect directly,"));
     char nm[48];
     auto row = [&](const int16_t y, const char *label, const char *val, const uint16_t col) {
       text(8, y, F_M, C_MUTED, C_BG, label);
       text(70, y, F_M, col, C_BG, val);
     };
-    row(40, "名稱", QQS_AP_NAME, C_TEXT);
+    row(40, TR("名稱", "Name"), QQS_AP_NAME, C_TEXT);
     if (ap_key[0]) fit(nm, ap_key, F_M, 240);
-    row(62, "密碼", ap_key[0] ? nm : "無（開放網路）", ap_key[0] ? C_TEXT : C_WARN);
-    row(84, "網址", "192.168.4.1", C_TEXT);
-    if (already) text(8, 112, F_S, C_OK, C_BG, "目前已經是這個熱點。");
+    row(62, TR("密碼", "Password"), ap_key[0] ? nm : TR("無（開放網路）", "None (open)"), ap_key[0] ? C_TEXT : C_WARN);
+    row(84, TR("網址", "URL"), "192.168.4.1", C_TEXT);
+    if (already) text(8, 112, F_S, C_OK, C_BG, TR("目前已經是這個熱點。", "Already on this hotspot."));
     else {
-      text(8, 110, F_S, C_WARN, C_BG, "切換後會離開目前的網路；");
-      text(8, 126, F_S, C_WARN, C_BG, "要回家用網路，請用「掃描網路」重新連。");
+      text(8, 110, F_S, C_WARN, C_BG, TR("切換後會離開目前的網路；", "Switching leaves the current network;"));
     }
 
-    Btn k; k.icon = &qqs_i18_lock_open; k.label = "設定密碼";
+    Btn k; k.icon = &qqs_i18_lock_open; k.label = TR("設定密碼", "Set Password");
     button(4, 180, 154, 56, k, ap_set_key);
-    Btn g; g.icon = &qqs_i18_printer; g.label = armed ? "再按一次確認" : "切換到熱點";
+    Btn g; g.icon = &qqs_i18_printer; g.label = armed ? TR("再按一次確認", "Tap again") : TR("切換到熱點", "Switch to Hotspot");
     if (armed) { g.fg = C_STOP; g.border = C_STOP; g.bg = C_STOPBG; }
     else { g.fg = C_ACCENT; g.border = C_ACCENT; }
     button(162, 180, 154, 56, g, ap_go);
@@ -547,7 +545,7 @@ namespace qqs {
     pg_sig = sig;
 
     touch.clear();
-    header(pg_kind ? "熱點模式" : "連線", go_wifi);
+    header(pg_kind ? TR("熱點模式", "Hotspot") : TR("連線", "Join"), go_wifi);
     canvas(0, HEADER_H, TFT_WIDTH, 144, C_BG);
     char v[96], nm[48], ip[20];
     sprintf_P(ip, PSTR("%u.%u.%u.%u"), mks_wifi_ip[0], mks_wifi_ip[1], mks_wifi_ip[2], mks_wifi_ip[3]);
@@ -555,53 +553,53 @@ namespace qqs {
 
     switch (pg_result) {
       case 0:
-        text_c(0, 14, TFT_WIDTH, F_L, C_TEXT, C_BG, pg_kind ? "切換中…" : "連線中…");
+        text_c(0, 14, TFT_WIDTH, F_L, C_TEXT, C_BG, pg_kind ? TR("切換中…", "Switching…") : TR("連線中…", "Connecting…"));
         text_c(0, 50, TFT_WIDTH, F_M, C_TEXT, C_BG, nm);
-        sprintf_P(v, PSTR("%lu 秒"), (unsigned long)(el / 1000));
+        sprintf_P(v, TR("%lu 秒", "%lu s"), (unsigned long)(el / 1000));
         text_c(0, 78, TFT_WIDTH, F_S, C_MUTED, C_BG, v);
-        text_c(0, 100, TFT_WIDTH, F_S, C_DIM, C_BG, !fresh ? "模組重開中，等它回報…" : (pg_kind ? "等熱點開好…" : "模組正在連這個網路…"));
+        text_c(0, 100, TFT_WIDTH, F_S, C_DIM, C_BG, !fresh ? TR("模組重開中…", "Module restarting…") : (pg_kind ? TR("熱點開啟中…", "Starting hotspot…") : TR("模組正在連這個網路…", "Module joining the network…")));
         break;
       case 1:
-        text_c(0, 14, TFT_WIDTH, F_L, C_OK, C_BG, pg_kind ? "熱點已開啟" : "已連線");
+        text_c(0, 14, TFT_WIDTH, F_L, C_OK, C_BG, pg_kind ? TR("熱點已開啟", "Hotspot is on") : TR("已連線", "Connected"));
         text_c(0, 50, TFT_WIDTH, F_M, C_TEXT, C_BG, nm);
         if (pg_kind) {
-          sprintf_P(v, PSTR("網址 %s　密碼 %s"), ip, ap_key[0] ? "（剛剛設的）" : "無");
+          sprintf_P(v, TR("網址 %s　密碼 %s", "URL %s  pass %s"), ip, ap_key[0] ? TR("（剛剛設的）", "(just set)") : TR("無", "none"));
           text_c(0, 80, TFT_WIDTH, F_S, C_TEXT, C_BG, v);
-          text_c(0, 100, TFT_WIDTH, F_S, C_MUTED, C_BG, "切片軟體的印表機位址要改成這個網址");
+          text_c(0, 100, TFT_WIDTH, F_S, C_MUTED, C_BG, TR("切片軟體的印表機位址要改成這個網址", "Use this address in your slicer"));
         }
         else {
           sprintf_P(v, PSTR("IP %s"), ip);
           text_c(0, 80, TFT_WIDTH, F_M, C_TEXT, C_BG, v);
-          text_c(0, 108, TFT_WIDTH, F_S, C_MUTED, C_BG, "IP 跟以前不同的話，切片軟體裡也要改");
+          text_c(0, 108, TFT_WIDTH, F_S, C_MUTED, C_BG, TR("IP 跟以前不同的話，切片軟體裡也要改", "If the IP changed, update your slicer"));
         }
         break;
       case 2:
-        text_c(0, 14, TFT_WIDTH, F_L, C_STOP, C_BG, pg_kind ? "還沒確認到切換" : "20 秒還沒連上");
+        text_c(0, 14, TFT_WIDTH, F_L, C_STOP, C_BG, pg_kind ? TR("還沒確認到切換", "Switch not confirmed yet") : TR("20 秒還沒連上", "Not connected after 20 s"));
         text_c(0, 50, TFT_WIDTH, F_M, C_TEXT, C_BG, nm);
-        if (pg_kind) text_c(0, 82, TFT_WIDTH, F_S, C_MUTED, C_BG, "模組可能還在重開，稍後到 Wi-Fi 分頁看狀態");
+        if (pg_kind) text_c(0, 82, TFT_WIDTH, F_S, C_MUTED, C_BG, TR("模組可能還在重開，稍後到 Wi-Fi 分頁看狀態", "Module may be restarting; check the Wi-Fi tab"));
         else {
-          text_c(0, 82, TFT_WIDTH, F_S, C_MUTED, C_BG, "請確認密碼（大小寫有分）");
-          text_c(0, 100, TFT_WIDTH, F_S, C_DIM, C_BG, "模組還會再試一下，連上的話這頁會自動更新");
+          text_c(0, 82, TFT_WIDTH, F_S, C_MUTED, C_BG, TR("請確認密碼（大小寫有分）", "Check the password (case-sensitive)"));
+          text_c(0, 100, TFT_WIDTH, F_S, C_DIM, C_BG, TR("模組還會再試一下，連上的話這頁會自動更新", "Module keeps trying; this page updates"));
         }
         break;
       default:
-        text_c(0, 14, TFT_WIDTH, F_L, C_STOP, C_BG, "連不上這個網路");
+        text_c(0, 14, TFT_WIDTH, F_L, C_STOP, C_BG, TR("連不上這個網路", "Can't join this network"));
         text_c(0, 50, TFT_WIDTH, F_M, C_TEXT, C_BG, nm);
         fit(nm, n.ssid, F_S, 120);
-        sprintf_P(v, PSTR("模組已改開自己的熱點 %s（開放）"), nm);
+        sprintf_P(v, TR("模組已改開自己的熱點 %s（開放）", "Module opened its own hotspot %s (open)"), nm);
         text_c(0, 82, TFT_WIDTH, F_S, C_MUTED, C_BG, v);
-        text_c(0, 100, TFT_WIDTH, F_S, C_MUTED, C_BG, "多半是密碼不對，可以重打再試");
+        text_c(0, 100, TFT_WIDTH, F_S, C_MUTED, C_BG, TR("多半是密碼不對，可以重打再試", "Most likely a wrong password; retype it"));
         break;
     }
 
     if (pg_result == 1 || pg_kind == 1) {
-      Btn b; b.icon = pg_result == 1 ? &qqs_i18_check : &qqs_i18_chevron_left; b.label = pg_result == 1 ? "完成" : "返回"; b.fg = C_ACCENT; b.border = C_ACCENT;
+      Btn b; b.icon = pg_result == 1 ? &qqs_i18_check : &qqs_i18_chevron_left; b.label = pg_result == 1 ? TR("完成", "Done") : TR("返回", "Back"); b.fg = C_ACCENT; b.border = C_ACCENT;
       button(83, 180, 154, 56, b, go_wifi);
     }
     else {
-      Btn r; r.icon = &qqs_i18_lock_open; r.label = "重打密碼"; r.enabled = pg_result != 0;
+      Btn r; r.icon = &qqs_i18_lock_open; r.label = TR("重打密碼", "Retype"); r.enabled = pg_result != 0;
       button(4, 180, 154, 56, r, pg_retype);
-      Btn b; b.icon = &qqs_i18_chevron_left; b.label = "返回";
+      Btn b; b.icon = &qqs_i18_chevron_left; b.label = TR("返回", "Back");
       button(162, 180, 154, 56, b, go_wifi);
     }
   }
@@ -659,7 +657,7 @@ namespace qqs {
     fw_sig = sig;
 
     touch.clear();
-    header("模組韌體", go_wifi);
+    header(TR("模組韌體", "Module"), go_wifi);
     canvas(0, HEADER_H, TFT_WIDTH, 94, C_BG);
     char v[40];
     const bool nocard = fw_sz[0] == 0xFFFFFFFF, stub = !nocard && fw_sz[0];
@@ -667,23 +665,23 @@ namespace qqs {
     auto row = [&](const char *label, const char *val, const uint16_t col) {
       text(6, y, F_S, C_MUTED, C_BG, label); text(66, y, F_S, col, C_BG, val); y += 18;
     };
-    if (nocard) row("SD 卡", "讀不到，請確認卡有插好", C_STOP);
-    else row("ESPSTUB", stub ? "用 SD 卡上的" : "用內建的", C_OK);     // v3.2.25: built into the firmware
-    row("備份", fw_sz[1] ? fmt_bytes(v, fw_sz[1]) : "還沒有 ESPBAK.BIN", fw_sz[1] ? C_TEXT : C_DIM);
-    if (fw_sz[2]) { char b[20]; sprintf_P(v, PSTR("MksWifi.bin  %s"), fmt_bytes(b, fw_sz[2])); row("韌體", v, C_TEXT); }
-    else row("韌體", fw_sz[4] ? "沒有 MksWifi.bin（上次的已改名）" : "沒有 MksWifi.bin", C_DIM);
-    if (fw_sz[3]) { char b[20]; sprintf_P(v, PSTR("WebView  %s"), fmt_bytes(b, fw_sz[3])); row("網頁", v, C_TEXT); }
-    else row("網頁", "沒有 MksWifi_WebView.bin", C_DIM);
-    text(6, y + 1, F_S, C_WARN, C_BG, "每個按鈕都要 3 秒內按兩次。建議先備份。");
+    if (nocard) row(TR("SD 卡", "SD card"), TR("讀不到，請確認卡有插好", "Not readable, check the card"), C_STOP);
+    else row("ESPSTUB", stub ? TR("用 SD 卡上的", "Using the SD card's") : TR("用內建的", "Using built-in"), C_OK);     // v3.2.25: built into the firmware
+    row(TR("備份", "Backup"), fw_sz[1] ? fmt_bytes(v, fw_sz[1]) : TR("還沒有 ESPBAK.BIN", "No ESPBAK.BIN yet"), fw_sz[1] ? C_TEXT : C_DIM);
+    if (fw_sz[2]) { char b[20]; sprintf_P(v, PSTR("MksWifi.bin  %s"), fmt_bytes(b, fw_sz[2])); row(TR("韌體", "Firmware"), v, C_TEXT); }
+    else row(TR("韌體", "Firmware"), fw_sz[4] ? TR("沒有 MksWifi.bin（上次的已改名）", "No MksWifi.bin (last one renamed)") : TR("沒有 MksWifi.bin", "No MksWifi.bin"), C_DIM);
+    if (fw_sz[3]) { char b[20]; sprintf_P(v, PSTR("WebView  %s"), fmt_bytes(b, fw_sz[3])); row(TR("網頁", "Web UI"), v, C_TEXT); }
+    else row(TR("網頁", "Web UI"), TR("沒有 MksWifi_WebView.bin", "No MksWifi_WebView.bin"), C_DIM);
+    text(6, y + 1, F_S, C_WARN, C_BG, TR("每個按鈕都要 3 秒內按兩次。建議先備份。", "Tap each twice within 3 s. Back up first."));
 
-    static const char * const lab[4] = { "備份模組", "寫回備份", "更新韌體", "更新網頁" };
+    const char * const lab[4] = { TR("備份模組", "Back Up Module"), TR("寫回備份", "Restore Backup"), TR("更新韌體", "Update FW"), TR("更新網頁", "Update Web UI") };
     static const qqs_bitmap_t * const ic[4] = { &qqs_i18_device_floppy, &qqs_i18_restore, &qqs_i18_refresh, &qqs_i18_refresh };
     static const screenFunc_t cb[4] = { fw_go<0>, fw_go<1>, fw_go<2>, fw_go<3> };
     const bool can = !nocard && !job_active();
     const bool en[4] = { can, can && fw_sz[1], can && fw_sz[2], can && fw_sz[3] };
     for (uint8_t i = 0; i < 4; i++) {
       Btn b; b.icon = ic[i]; b.enabled = en[i];
-      if (fw_arm == i) { b.label = "再按一次確認"; b.fg = C_STOP; b.border = C_STOP; b.bg = C_STOPBG; }
+      if (fw_arm == i) { b.label = TR("再按一次確認", "Tap again"); b.fg = C_STOP; b.border = C_STOP; b.bg = C_STOPBG; }
       else b.label = lab[i];
       button(4 + (i & 1) * 158, 128 + (i >> 1) * 56, 154, 52, b, cb[i]);
     }
@@ -694,22 +692,22 @@ namespace qqs {
 
   static const char *fw_err_text(char *o) {
     switch (espf.err) {
-      case EE_SD:      return "SD 卡讀不到";
-      case EE_NOSTUB:  return "沒有 ESPSTUB.BIN，或檔案不對";
-      case EE_NOFILE:  return "SD 卡上找不到要寫的檔案";
-      case EE_SIZE:    return "檔案大小不對（太大或是空的）";
-      case EE_NOTIMG:  return "MksWifi.bin 不是 ESP8266 韌體";
-      case EE_FULL:    return "備份檔已有 10 個，請刪舊的";
-      case EE_SYNC:    return "模組沒進燒錄模式（沒有回應）";
-      case EE_OHAI:    return "stub 沒有啟動";
-      case EE_BAUD:    return "三種速度都連不上";
-      case EE_FLASHID: return "讀不到快閃型號";
-      case EE_CMD:     sprintf_P(o, PSTR("模組回報錯誤（碼 %04X）"), espf.err_code); return o;
-      case EE_TIMEOUT: return "等太久沒有回應";
-      case EE_DATA:    return "收到的資料不完整";
-      case EE_MD5:     return "MD5 驗證不符";
-      case EE_SDWRITE: return "SD 卡讀寫失敗";
-      case EE_RENAME:  return "已寫入並驗證，但檔案改名失敗";
+      case EE_SD:      return TR("SD 卡讀不到", "SD card not readable");
+      case EE_NOSTUB:  return TR("沒有 ESPSTUB.BIN，或檔案不對", "No ESPSTUB.BIN, or a bad one");
+      case EE_NOFILE:  return TR("SD 卡上找不到要寫的檔案", "File to write not found on SD");
+      case EE_SIZE:    return TR("檔案大小不對（太大或是空的）", "Bad file size (too big or empty)");
+      case EE_NOTIMG:  return TR("MksWifi.bin 不是 ESP8266 韌體", "MksWifi.bin is not ESP8266 firmware");
+      case EE_FULL:    return TR("備份檔已有 10 個，請刪舊的", "10 backups exist, delete old ones");
+      case EE_SYNC:    return TR("模組沒有回應", "No answer from module");
+      case EE_OHAI:    return TR("stub 沒有啟動", "Stub did not start");
+      case EE_BAUD:    return TR("三種速度都連不上", "No link at any baud rate");
+      case EE_FLASHID: return TR("讀不到快閃型號", "Can't read flash ID");
+      case EE_CMD:     sprintf_P(o, TR("模組回報錯誤（碼 %04X）", "Module error (code %04X)"), espf.err_code); return o;
+      case EE_TIMEOUT: return TR("等太久沒有回應", "Timed out");
+      case EE_DATA:    return TR("收到的資料不完整", "Incomplete data");
+      case EE_MD5:     return TR("MD5 驗證不符", "MD5 mismatch");
+      case EE_SDWRITE: return TR("SD 卡讀寫失敗", "SD read/write failed");
+      case EE_RENAME:  return TR("已寫入並驗證，但檔案改名失敗", "Written and verified, rename failed");
       default:         return "";
     }
   }
@@ -728,13 +726,13 @@ namespace qqs {
     if (!tft.queue.is_empty()) return;
     fwp_sig = sig;
 
-    static const char * const title[4] = { "備份模組", "寫回備份", "更新韌體", "更新網頁" };
+    const char * const title[4] = { TR("備份模組", "Back Up Module"), TR("寫回備份", "Restore Backup"), TR("更新韌體", "Update FW"), TR("更新網頁", "Update Web UI") };
     touch.clear();
     header(title[espf.op], espf.running ? nullptr : go_fwm);   // no way out while the module is in its bootloader
 
     // stage list (left)
     canvas(0, HEADER_H, 128, 144, C_BG);
-    static const char * const st_name[EST_COUNT] = { "進燒錄模式", "載入 stub", "抹除", "寫入", "驗證", "重開" };
+    const char * const st_name[EST_COUNT] = { TR("進燒錄模式", "Boot mode"), TR("載入 stub", "Load stub"), TR("抹除", "Erase"), TR("寫入", "Write"), TR("驗證", "Verify"), TR("重開", "Restart") };
     int16_t y = 6;
     for (uint8_t i = 0; i < EST_COUNT; i++) {
       if (i == EST_ERASE && espf.op == ESPF_BACKUP) continue;
@@ -743,7 +741,7 @@ namespace qqs {
       const uint16_t col = failed ? C_STOP : cur ? C_ACCENT : done ? C_OK : C_DIM;
       fill(10, y + 4, 8, 8, col);
       text(26, y, F_S, failed || cur ? col : done ? C_TEXT : C_DIM, C_BG,
-           (i == EST_XFER && espf.op == ESPF_BACKUP) ? "讀取" : st_name[i]);
+           (i == EST_XFER && espf.op == ESPF_BACKUP) ? TR("讀取", "Read") : st_name[i]);
       y += 22;
     }
 
@@ -752,27 +750,27 @@ namespace qqs {
     constexpr int16_t W = TFT_WIDTH - 128 - 6;
     char v[64];
     if (espf.err) {
-      text(0, 6, F_L, C_STOP, C_BG, "失敗");
-      sprintf_P(v, PSTR("停在「%s」"), (espf.stage == EST_XFER && espf.op == ESPF_BACKUP) ? "讀取" : st_name[espf.stage]);
+      text(0, 6, F_L, C_STOP, C_BG, TR("失敗", "Failed"));
+      sprintf_P(v, TR("停在「%s」", "Stopped at \"%s\""), (espf.stage == EST_XFER && espf.op == ESPF_BACKUP) ? TR("讀取", "Read") : st_name[espf.stage]);
       text(0, 42, F_S, C_TEXT, C_BG, v);
       text(0, 62, F_S, C_WARN, C_BG, fw_err_text(v));
-      text(0, 90, F_S, C_MUTED, C_BG, espf.err == EE_RENAME ? "模組已更新好，只差改檔名。"
-           : (espf.stage <= EST_STUB || espf.op == ESPF_BACKUP) ? "模組沒有被改動。" : "模組韌體可能不完整，請重試。");
+      text(0, 90, F_S, C_MUTED, C_BG, espf.err == EE_RENAME ? (QQS_DEV ? TR("模組已更新好，只差改檔名。", "Module updated; only the rename failed.") : "")
+           : (espf.stage <= EST_STUB || espf.op == ESPF_BACKUP) ? TR("模組沒有被改動。", "Module was not changed.") : TR("模組韌體可能不完整，請重試。", "Module FW may be incomplete, retry."));
     }
     else if (!espf.running) {
-      text(0, 6, F_L, C_OK, C_BG, "完成");
-      if (espf.op == ESPF_BACKUP) { sprintf_P(v, PSTR("已存成 %s"), espf.file); text(0, 42, F_S, C_TEXT, C_BG, v); }
-      else text(0, 42, F_S, C_TEXT, C_BG, "已寫入，MD5 驗證相符");
+      text(0, 6, F_L, C_OK, C_BG, TR("完成", "Done"));
+      if (espf.op == ESPF_BACKUP) { sprintf_P(v, TR("已存成 %s", "Saved as %s"), espf.file); text(0, 42, F_S, C_TEXT, C_BG, v); }
+      else text(0, 42, F_S, C_TEXT, C_BG, TR("已寫入，MD5 驗證相符", "Written, MD5 matches"));
       if (espf.reported) {
-        if (mks_wifi_net_state == 1) sprintf_P(v, PSTR("模組已開機 %u.%u.%u.%u"), mks_wifi_ip[0], mks_wifi_ip[1], mks_wifi_ip[2], mks_wifi_ip[3]);
-        else strcpy_P(v, PSTR("模組已開機（還沒連上網路）"));
+        if (mks_wifi_net_state == 1) sprintf_P(v, TR("模組已開機 %u.%u.%u.%u", "Module up %u.%u.%u.%u"), mks_wifi_ip[0], mks_wifi_ip[1], mks_wifi_ip[2], mks_wifi_ip[3]);
+        else strcpy_P(v, TR("模組已開機（還沒連上網路）", "Module up (no network yet)"));
         text(0, 62, F_S, C_OK, C_BG, v);
       }
-      else text(0, 62, F_S, C_WARN, C_BG, "40 秒內沒收到模組回報");
+      else text(0, 62, F_S, C_WARN, C_BG, TR("40 秒內沒收到模組回報", "No module report in 40 s"));
       if (espf.op != ESPF_BACKUP) {         // where the write spent its time (the 59% stall hunt)
-        sprintf_P(v, PSTR("讀卡 最長 %ums 在 %uK"), espf.sd_max, espf.sd_at);       // drawn with F_S
+        sprintf_P(v, TR("讀卡 最長 %ums 在 %uK", "SD read max %ums at %uK"), espf.sd_max, espf.sd_at);       // drawn with F_S
         text(0, 82, F_S, C_MUTED, C_BG, v);
-        sprintf_P(v, PSTR("等模組 最長 %ums 在 %uK"), espf.esp_max, espf.esp_at);  // drawn with F_S
+        sprintf_P(v, TR("等模組 最長 %ums 在 %uK", "Module wait max %ums at %uK"), espf.esp_max, espf.esp_at);  // drawn with F_S
         text(0, 97, F_S, C_MUTED, C_BG, v);
       }
     }
@@ -781,45 +779,45 @@ namespace qqs {
       text(0, 2, F_L, C_TEXT, C_BG, v);
       fill(0, 36, W, 8, C_TILE);
       fill(0, 36, int16_t(uint32_t(W) * pct / 100), 8, C_ACCENT);
-      sprintf_P(v, PSTR("%lu／%lu KB"), (unsigned long)(espf.done >> 10), (unsigned long)(espf.total >> 10));
+      sprintf_P(v, TR("%lu／%lu KB", "%lu/%lu KB"), (unsigned long)(espf.done >> 10), (unsigned long)(espf.total >> 10));
       text(0, 52, F_S, C_TEXT, C_BG, v);
       if (espf.bps) { sprintf_P(v, PSTR("%lu KB/s"), (unsigned long)(espf.bps >> 10)); text(0, 70, F_S, C_MUTED, C_BG, v); }
     }
     else {
-      static const char * const doing[EST_COUNT] = { "重開模組進燒錄模式…", "載入 stub、讀快閃型號…", "抹除中…", "", "請模組算 MD5…", "等模組開機回報…" };
-      text(0, 10, F_S, C_TEXT, C_BG, espf.op == ESPF_BACKUP && espf.stage == EST_VERIFY ? "讀回 SD 檔案比對…" : doing[espf.stage]);
-      sprintf_P(v, PSTR("%lu 秒"), (unsigned long)secs);
+      const char * const doing[EST_COUNT] = { TR("重開模組進燒錄模式…", "Restarting module to boot mode…"), TR("載入 stub、讀快閃型號…", "Loading stub, reading flash ID…"), TR("抹除中…", "Erasing…"), "", TR("請模組算 MD5…", "Module computing MD5…"), TR("等模組開機回報…", "Waiting for module boot…") };
+      text(0, 10, F_S, C_TEXT, C_BG, espf.op == ESPF_BACKUP && espf.stage == EST_VERIFY ? TR("讀回 SD 檔案比對…", "Reading back SD file…") : doing[espf.stage]);
+      sprintf_P(v, TR("%lu 秒", "%lu s"), (unsigned long)secs);
       text(0, 30, F_S, C_MUTED, C_BG, v);
     }
 
     // link (bottom of the right panel)
     if (espf.flash_size && !espf.running && !espf.err && espf.op != ESPF_BACKUP) {
-      sprintf_P(v, PSTR("停住 最長 %ums 在 %uK"), espf.gap_max, espf.gap_at);       // drawn with F_S
+      sprintf_P(v, TR("停住 最長 %ums 在 %uK", "Stall max %ums at %uK"), espf.gap_max, espf.gap_at);       // drawn with F_S
       text(0, 112, F_S, C_MUTED, C_BG, v);
-      if (espf.retries) sprintf_P(v, PSTR("重送 %u 次 在 %u %u %uK"), espf.retries, espf.rs_at[0], espf.rs_at[1], espf.rs_at[2]);  // drawn with F_S
-      else if (qqs_tft_unstuck || qqs_tftq_wraps) sprintf_P(v, PSTR("畫面卡住 %u　待畫超量 %u"), qqs_tft_unstuck, qqs_tftq_wraps);  // drawn with F_S
-      else sprintf_P(v, PSTR("%lu bps　沒有重送"), (unsigned long)espf.baud);       // drawn with F_S
+      if (espf.retries) sprintf_P(v, TR("重送 %u 次 在 %u %u %uK", "Resent %u at %u %u %uK"), espf.retries, espf.rs_at[0], espf.rs_at[1], espf.rs_at[2]);  // drawn with F_S
+      else if (qqs_tft_unstuck || qqs_tftq_wraps) sprintf_P(v, TR("畫面卡住 %u　待畫超量 %u", "Screen stuck %u  queue over %u"), qqs_tft_unstuck, qqs_tftq_wraps);  // drawn with F_S
+      else sprintf_P(v, TR("%lu bps　沒有重送", "%lu bps  no resends"), (unsigned long)espf.baud);       // drawn with F_S
       text(0, 128, F_S, espf.retries ? C_WARN : C_DIM, C_BG, v);
     }
     else if (espf.flash_size) {
-      if (espf.retries) sprintf_P(v, espf.op == ESPF_BACKUP ? PSTR("%lu bps　重讀 %u 次") : PSTR("%lu bps　重送 %u 次"),   // drawn with F_S
+      if (espf.retries) sprintf_P(v, espf.op == ESPF_BACKUP ? TR("%lu bps　重讀 %u 次", "%lu bps  reread %u") : TR("%lu bps　重送 %u 次", "%lu bps  resent %u"),   // drawn with F_S
                                   (unsigned long)espf.baud, espf.retries);
       else sprintf_P(v, PSTR("%lu bps"), (unsigned long)espf.baud);
       text(0, 112, F_S, espf.retries ? C_WARN : C_DIM, C_BG, v);
-      sprintf_P(v, PSTR("快閃 %lu MB（%06lX）"), (unsigned long)(espf.flash_size >> 20), (unsigned long)espf.flash_id);
+      sprintf_P(v, TR("快閃 %lu MB（%06lX）", "Flash %lu MB (%06lX)"), (unsigned long)(espf.flash_size >> 20), (unsigned long)espf.flash_id);
       text(0, 128, F_S, C_DIM, C_BG, v);
     }
-    else if (espf.running) text(0, 128, F_S, C_DIM, C_BG, "過程中請不要關機");
+    else if (espf.running) text(0, 128, F_S, C_DIM, C_BG, TR("過程中請不要關機", "Don't power off"));
 
     if (!espf.running) {
       if (espf.err) {
-        Btn r; r.icon = &qqs_i18_refresh; r.label = "重試"; r.fg = C_ACCENT; r.border = C_ACCENT; r.enabled = !job_active();
+        Btn r; r.icon = &qqs_i18_refresh; r.label = TR("重試", "Retry"); r.fg = C_ACCENT; r.border = C_ACCENT; r.enabled = !job_active();
         button(4, 184, 154, 52, r, fw_retry);
-        Btn k; k.icon = &qqs_i18_chevron_left; k.label = "返回";
+        Btn k; k.icon = &qqs_i18_chevron_left; k.label = TR("返回", "Back");
         button(162, 184, 154, 52, k, go_fwm);
       }
       else {
-        Btn k; k.icon = &qqs_i18_check; k.label = "完成"; k.fg = C_ACCENT; k.border = C_ACCENT;
+        Btn k; k.icon = &qqs_i18_check; k.label = TR("完成", "Done"); k.fg = C_ACCENT; k.border = C_ACCENT;
         button(83, 184, 154, 52, k, go_fwm);
       }
     }
