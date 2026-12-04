@@ -78,9 +78,20 @@
 4. 「更新韌體」→ 完成後「更新網頁」。過程中不要關機。
 5. 在印表機的 Wi-Fi 分頁設定網路，或用瀏覽器打開印表機的 IP（網頁右上角可以切英文）。
 
-**刷回原廠**
-- 主板：原廠的 `Robin_mini.bin` 放到 SD 卡，開機。
-- Wi-Fi 模組：Wi-Fi 分頁 → 模組韌體 →「寫回備份」（要有 `ESPBAK.BIN`）。
+**刷回原廠**（⚠️ 步驟是照原始碼和原廠檔案比對整理的，還沒有完整實機驗證，歡迎回報）
+
+1. **Wi-Fi 模組先換回原廠韌體**（只有刷過 qqsp-mks-wifi 的人需要；趁主板還是這個韌體時做）：
+   - 下載 Makerbase 官方的 [`MksWifi_CS1.0.4_200227.zip`](https://github.com/makerbase-mks/MKS-WIFI/tree/master/firmware_release)，解出 `MksWifi.bin`（347,664 bytes，SHA-256 開頭 `29b097c7735e8e05`）放到 SD 卡根目錄。
+   - Wi-Fi 分頁 → 模組韌體 →「更新韌體」。這個功能是從 ESP8266 晶片內建的燒錄模式寫入，**不需要 `ESPBAK.BIN`，模組韌體壞掉或空白也能刷**；Wi-Fi 設定會保留。
+   - 有自己的 `ESPBAK.BIN` 的話，也可以用「寫回備份」還原成你那顆模組原本的樣子。
+2. **主板換回原廠**：從 [FLSUN 官方支援頁](https://flsun3d.com/pages/qqs-support) 下載跟驅動相符的原廠包：
+   - A4988 驅動：Default Firmware（`QQ-S_ProV2.5.rar`）
+   - TMC2208／TMC2209：`4TMC2208_E_Acceleration_300.rar`
+   - 兩包的 `Robin_mini.bin` 完全相同，差別只在 `robin_mini_config.txt`（XYZ 馬達方向、擠出機方向、擠出機加速度）。**選錯設定檔，歸零時滑車會往反方向走。**
+   - 整包解壓到 SD 卡根目錄（`Robin_mini.bin`、`robin_mini_config.txt`、`mks_font/`、`mks_pic/`，不要多包一層資料夾），開機等它更新完。
+   - 第一次歸零時手放在電源開關上，滑車往下走就馬上關機。
+3. 原廠韌體開好後，確認 Wi-Fi 能連、能上傳。
+- GD32 主控的板子：上面的原廠包是給 STM32 的，GD32 能不能用沒有確認，請先回報。
 
 ### Flashing (English)
 
@@ -90,7 +101,7 @@ Download from [Releases](https://github.com/Georgeeee6yt/qqsp-marlin/releases) (
 2. Put `Robin_mini.bin` in the SD card root (keep the name), power on and wait for the home screen. On "EEPROM mismatch" tap "Save as Default", then pick the language.
 3. **Before printing**: Settings → Machine → Extruder (stock extruder: "Stock 367", test 10 mm with the filament unloaded and the PTFE tube off, flip the direction if needed, Save); **Settings → Manual Cal with a sheet of paper** (the default height and tower offsets are the developer's machine, the nozzle may hit the bed otherwise); PID for hotend and bed.
 4. Wi-Fi module (optional): files from [qqsp-mks-wifi Releases](https://github.com/Georgeeee6yt/qqsp-mks-wifi/releases) to the SD root; Settings → Info → Wi-Fi → Module; every button needs two taps within 3 s. **Back Up Module first** (`ESPBAK.BIN`; it holds your Wi-Fi name and password in plain text, do not share it), then Update FW, then Update Web UI.
-5. Back to stock: the stock `Robin_mini.bin` on the SD card; the Wi-Fi module with "Restore Backup".
+5. Back to stock (from source and file comparison, not fully tested on hardware yet): first, while this firmware is still on the board, put Makerbase's official [`MksWifi.bin`](https://github.com/makerbase-mks/MKS-WIFI/tree/master/firmware_release) (CS1.0.4_200227, SHA-256 `29b097c7735e8e05…`) on the SD card and use Wi-Fi → Module → Update FW (works through the ESP8266 ROM loader, no backup needed). Then unpack the matching [FLSUN stock package](https://flsun3d.com/pages/qqs-support) to the SD root: Default for A4988, `4TMC2208_E_Acceleration_300` for TMC2208/2209. Both have the same `Robin_mini.bin`; only `robin_mini_config.txt` differs (motor and extruder directions), so pick the right one and keep a hand on the power switch at the first homing.
 
 ## 編譯
 
