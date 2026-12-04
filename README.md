@@ -42,9 +42,55 @@
 
 ## 刷韌體
 
-1. 把 `Robin_mini.bin` 放到 SD 卡根目錄，開機就會自動更新。編譯時會產生已經加密好的檔案。
-2. 第一次刷：如果出現「EEPROM 資料不符」，按「存成預設」，然後重新做一次校準。
-3. 選語言，再到「設定 → 機器參數 → 擠出機」確認步數和方向（原廠擠出機要改）。
+下載：[Releases](https://github.com/Georgeeee6yt/qqsp-marlin/releases)（目前都是測試版 Pre-release，歡迎回報）。
+
+| 版本 | 介面 | 適合 |
+|---|---|---|
+| **v3.2.30** | 中文／English | 建議用這版。有擠出機設定頁，原廠擠出機可以在機器上改 |
+| v3.2.28 | 只有中文 | 英文化之前的版本。**擠出機方向寫死成 BMG**，原廠擠出機會倒著擠，不建議 |
+
+### 刷機順序
+
+**0. 刷之前**
+- 確認硬體符合上面「支援的硬體」（HiSpeed V1.0＋插拔式 TMC2209＋MKS Wi-Fi 模組）。
+- 想留原廠設定的話，用 USB 連電腦（Pronterface 等）送 `M503`，把輸出存起來。
+- 準備一張 SD 卡（FAT32）。原廠韌體的 `Robin_mini.bin` 也留一份，要刷回去時用。
+
+**1. 主板韌體**
+1. 把 Release 裡的 `Robin_mini.bin` 放到 SD 卡根目錄（檔名不能改）。
+2. 關機插卡，開機。開機程式會自動更新，等它進到主畫面。
+3. 出現「EEPROM 資料不符」→ 按「存成預設」。
+4. 選語言（中文／English）。
+
+**2. 刷完一定要做（列印之前）**
+1. **擠出機**：設定 → 機器參數 → 擠出機。預設是 BMG（415 步、方向相反）；原廠擠出機按「原廠 367」，再退料、取下 PTFE 管，按「擠出 10 mm」確認料往外走，反了就按「相反」，最後存檔。
+2. **手動校準**：設定 → 手動校準，用影印紙做一次。**預設的高度和塔柱偏移是開發者那台機器的值**，不校準直接印，噴嘴可能壓到熱床。
+3. PID：設定 → PID 調整，噴頭、熱床各跑一次並存檔。
+4. 第一次列印用小東西，盯著第一層。
+
+**3. Wi-Fi 模組（選用）**
+
+模組韌體和網頁在 [qqsp-mks-wifi 的 Releases](https://github.com/Georgeeee6yt/qqsp-mks-wifi/releases)。主板刷好後，可以直接在印表機上刷模組，不用拆、不用 USB 轉序列：
+1. 把 `MksWifi.bin`、`MksWifi_WebView.bin` 放到 SD 卡根目錄。
+2. 印表機：設定 → 機器資訊 → Wi-Fi 分頁 → 模組韌體。每個按鈕都要 **3 秒內按兩次**。
+3. **先按「備份模組」**：整顆模組存成 SD 卡上的 `ESPBAK.BIN`，刷壞了可以用「寫回備份」救回來。
+   ⚠️ 這個備份檔裡有你的 **Wi-Fi 名稱和明文密碼**，不要分享、不要上傳。
+4. 「更新韌體」→ 完成後「更新網頁」。過程中不要關機。
+5. 在印表機的 Wi-Fi 分頁設定網路，或用瀏覽器打開印表機的 IP（網頁右上角可以切英文）。
+
+**刷回原廠**
+- 主板：原廠的 `Robin_mini.bin` 放到 SD 卡，開機。
+- Wi-Fi 模組：Wi-Fi 分頁 → 模組韌體 →「寫回備份」（要有 `ESPBAK.BIN`）。
+
+### Flashing (English)
+
+Download from [Releases](https://github.com/Georgeeee6yt/qqsp-marlin/releases) (pre-releases; reports welcome). Use **v3.2.30** (English UI, extruder page). v3.2.28 is Chinese only and has the BMG extruder direction built in.
+
+1. Check the hardware (HiSpeed V1.0, socketed TMC2209, MKS Wi-Fi module). Optionally save `M503` over USB, and keep the stock `Robin_mini.bin`.
+2. Put `Robin_mini.bin` in the SD card root (keep the name), power on and wait for the home screen. On "EEPROM mismatch" tap "Save as Default", then pick the language.
+3. **Before printing**: Settings → Machine → Extruder (stock extruder: "Stock 367", test 10 mm with the filament unloaded and the PTFE tube off, flip the direction if needed, Save); **Settings → Manual Cal with a sheet of paper** (the default height and tower offsets are the developer's machine, the nozzle may hit the bed otherwise); PID for hotend and bed.
+4. Wi-Fi module (optional): files from [qqsp-mks-wifi Releases](https://github.com/Georgeeee6yt/qqsp-mks-wifi/releases) to the SD root; Settings → Info → Wi-Fi → Module; every button needs two taps within 3 s. **Back Up Module first** (`ESPBAK.BIN`; it holds your Wi-Fi name and password in plain text, do not share it), then Update FW, then Update Web UI.
+5. Back to stock: the stock `Robin_mini.bin` on the SD card; the Wi-Fi module with "Restore Backup".
 
 ## 編譯
 
