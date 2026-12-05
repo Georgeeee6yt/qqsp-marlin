@@ -20,6 +20,9 @@
 #include "../../../module/settings.h"
 #include "../../../module/planner.h"
 #include "../../../module/stepper.h"
+#if ENABLED(DELTA)
+  #include "../../../module/delta.h"
+#endif
 #include "../../../feature/bedlevel/bedlevel.h"
 #include "../../../gcode/queue.h"
 #include "../../../module/printcounter.h"
@@ -432,6 +435,23 @@ namespace qqs {
     text_c(0, 36, TFT_WIDTH, F_M, C_WARN, C_STOPBG, (msg && *msg) ? msg : TR("錯誤", "Error"));
     text_c(0, 80, TFT_WIDTH, F_S, C_TEXT, C_STOPBG, TR("加熱已全部關閉。", "All heaters off."));
     text_c(0, 100, TFT_WIDTH, F_S, C_TEXT, C_STOPBG, TR("請關機檢查後再重新開機。", "Power off, check, then restart."));
+    #if ENABLED(DELTA)
+      if (qqs_home_fail.tower) {   // v3.2.34: which tower, and what the switches read when homing began
+        char v[64];
+        const char t = "XYZ"[qqs_home_fail.tower - 1];
+        if (qqs_home_fail.why == QQSHomeFail::STUCK)
+          sprintf_P(v, TR("%c 塔開關一直是按下", "Tower %c switch stays pressed"), t);   // drawn with F_S
+        else
+          sprintf_P(v, TR("%c 塔沒碰到開關", "Tower %c never hit its switch"), t);   // drawn with F_S
+        text_c(0, 140, TFT_WIDTH, F_S, C_MUTED, C_STOPBG, v);
+        char p[8] = ""; uint8_t n = 0;
+        LOOP_L_N(i, 3) if (TEST(qqs_home_fail.start_pressed, i)) { p[n++] = "XYZ"[i]; p[n++] = ' '; }
+        if (n) { p[n - 1] = '\0'; sprintf_P(v, TR("歸零開始時按下：%s", "Pressed at start: %s"), p); }   // drawn with F_S
+        else strcpy(v, TR("歸零開始時開關都放開", "All switches free at start"));
+        text_c(0, 160, TFT_WIDTH, F_S, C_MUTED, C_STOPBG, v);
+        return;
+      }
+    #endif
     if (ks.taken) {
       char v[64];
       sprintf_P(v, TR("停止時 熱床 %d.%d/%d°C　噴頭 %d.%d/%d°C", "At halt: bed %d.%d/%d°C  hotend %d.%d/%d°C"),   // drawn with F_S

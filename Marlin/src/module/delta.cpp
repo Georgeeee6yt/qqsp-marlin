@@ -233,12 +233,35 @@ void forward_kinematics(const_float_t z1, const_float_t z2, const_float_t z3) {
 #define QQS_HOME_SPREAD_WARN  0.05f  // mm: status-line warning above this
 float qqs_home_spread[3];            // last homing: max - min of the three touches per tower (mm)
 
-static bool qqs_tower_at_switch(const uint8_t i) {
+static bool qqs_tower_pin(const uint8_t i) {
   switch (i) {
     case 0:  return READ(X_MAX_PIN) != X_MAX_ENDSTOP_INVERTING;
     case 1:  return READ(Y_MAX_PIN) != Y_MAX_ENDSTOP_INVERTING;
     default: return READ(Z_MAX_PIN) != Z_MAX_ENDSTOP_INVERTING;
   }
+}
+
+// v3.2.34: "pressed" only when the pin reads pressed 8 times over ~8 ms. One read used to be enough, and a single
+// glitch at the start of homing made that tower sit out the long climb (George 2026-12-05: Y and Z went up,
+// X stayed low, then the 6 mm slow touch could not reach and it was Homing Failed).
+static bool qqs_tower_at_switch(const uint8_t i) {
+  LOOP_L_N(k, 8) {
+    if (!qqs_tower_pin(i)) return false;
+    if (k < 7) delay(1);
+  }
+  return true;
+}
+
+// Homing Failed details for the halt screen: which tower, why, and what the switches read when homing began.
+QQSHomeFail qqs_home_fail;
+
+static void qqs_home_failed(const uint8_t tower, const uint8_t why) {
+  qqs_home_fail.tower = tower + 1;
+  qqs_home_fail.why = why;
+  static const char tw[3] = { 'X', 'Y', 'Z' };
+  SERIAL_ECHOLNPGM("QQS home failed: tower ", AS_CHAR(tw[tower]), why == QQSHomeFail::STUCK ? " switch stays pressed" : " never reached its switch",
+                   " (pressed at start mask ", qqs_home_fail.start_pressed, ")");
+  kill(GET_TEXT_F(MSG_KILL_HOMING_FAILED));
 }
 
 // Move the carriages by d (mm, + = up) in one block; an endstop of a moving tower stops all of them.
@@ -280,14 +303,29 @@ static bool qqs_towers_to_switches(const float dist, const feedRate_t fr_mm_s, f
     }
     endstops.hit_on_purpose();
   }
-  LOOP_ABC(i) if (!done[i]) return false;
+  LOOP_ABC(i) if (!done[i]) { qqs_home_failed(i, QQSHomeFail::MISSED); return false; }
   return true;
 }
 
 static void qqs_home_towers() {
-  const float far = 1.5f * (delta_height + 10);
-  if (!qqs_towers_to_switches(far, homing_feedrate(Z_AXIS))) { kill(GET_TEXT_F(MSG_KILL_HOMING_FAILED)); return; }
   constexpr xyz_float_t bump = HOMING_BUMP_MM;
+  // v3.2.34: a tower that reads pressed before homing first goes down off its switch, and must read released
+  // there; then every tower takes part in the long climb. A switch still pressed 3 mm lower is stuck or broken.
+  {
+    qqs_home_fail.start_pressed = 0;
+    float off[3];
+    LOOP_ABC(i) {
+      const bool p = qqs_tower_at_switch(i);
+      if (p) SBI(qqs_home_fail.start_pressed, i);
+      off[i] = p ? -bump.z : 0;
+    }
+    if (qqs_home_fail.start_pressed) {
+      qqs_carriage_move(off, homing_feedrate(Z_AXIS));
+      LOOP_ABC(i) if (TEST(qqs_home_fail.start_pressed, i) && qqs_tower_at_switch(i)) { qqs_home_failed(i, QQSHomeFail::STUCK); return; }
+    }
+  }
+  const float far = 1.5f * (delta_height + 10);
+  if (!qqs_towers_to_switches(far, homing_feedrate(Z_AXIS))) return;
   const feedRate_t slow = get_homing_bump_feedrate(Z_AXIS);
   const float back[3] = { -bump.z, -bump.z, -bump.z };
   qqs_carriage_move(back, homing_feedrate(Z_AXIS));
@@ -299,7 +337,7 @@ static void qqs_home_towers() {
       const float rel[3] = { -QQS_HOME_RETOUCH_MM, -QQS_HOME_RETOUCH_MM, -QQS_HOME_RETOUCH_MM };
       qqs_carriage_move(rel, homing_feedrate(Z_AXIS));
     }
-    if (!qqs_towers_to_switches(bump.z * 2, slow, at[k])) { kill(GET_TEXT_F(MSG_KILL_HOMING_FAILED)); return; }
+    if (!qqs_towers_to_switches(bump.z * 2, slow, at[k])) return;
   }
   float to_median[3], worst = 0;
   uint8_t worst_i = 0;

@@ -125,5 +125,8 @@ FORCE_INLINE void forward_kinematics(const abc_float_t &point) {
 void home_delta();
 
 #if ENABLED(QQS_UI)
+  // Set just before a Homing Failed halt (v3.2.34), shown on the halt screen.
+  struct QQSHomeFail { enum : uint8_t { MISSED = 1, STUCK = 2 }; uint8_t tower, why, start_pressed; };   // tower 1..3, 0 = none
+  extern QQSHomeFail qqs_home_fail;
   extern float qqs_home_spread[3];   // last G28: max - min of the three slow touches per tower (mm), v3.2.25
 #endif

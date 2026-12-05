@@ -242,7 +242,12 @@ void qqs_M2003() {
   planner.synchronize();
   qqs_settings.layer_offset += d;
   delta_height -= d;
+  // recalc_delta_settings() ends in set_all_unhomed(), which skipped the shift below and left the machine
+  // silently unhomed after every Z offset tap. Changing H only moves the Z frame (the carriage maths don't
+  // use H), and the shift below keeps current_position true, so the homed state stays valid.
+  const main_axes_bits_t homed = axes_homed, trusted = axes_trusted;
   recalc_delta_settings();
+  axes_homed = homed; axes_trusted = trusted;
   // Homing sets up the carriage frame from H, so redo that shift by hand: the same commanded Z
   // is now D higher. Re-declare where we are (no motion), then go back to the commanded Z.
   if (d && !nomove && all_axes_homed()) {
