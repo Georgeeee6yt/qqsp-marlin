@@ -6,6 +6,7 @@
 #if ENABLED(QQS_UI)
 
 #include "qqs_draw.h"
+#include "qqs_settings.h"   // QQS_SERIAL_LOG
 #include "../tft.h"
 #include "../touch.h"
 #include "../../marlinui.h"
@@ -87,7 +88,12 @@ namespace qqs {
         tft.queue.add_bar(x < 0 ? 0 : cv_w - 3, ty, 3, th, C_STOP);
         static const char *seen[8]; static uint8_t si;   // print each string once (screens redraw every second)
         bool dup = false; for (const char *p : seen) dup |= (p == s);
-        if (!dup) { seen[si++ & 7] = s; SERIAL_ECHOLNPGM("QQS clip ", x, "+", w, ">", cv_w, " ", s); }
+        if (!dup) {
+          seen[si++ & 7] = s;
+          #if QQS_SERIAL_LOG
+            SERIAL_ECHOLNPGM("QQS clip ", x, "+", w, ">", cv_w, " ", s);
+          #endif
+        }
       }
     #endif
   }

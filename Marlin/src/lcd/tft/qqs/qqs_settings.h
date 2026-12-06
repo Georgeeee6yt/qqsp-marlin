@@ -29,3 +29,7 @@ void qqs_settings_reset();
 #ifndef QQS_DEV
   #define QQS_DEV 1
 #endif
+// Diagnostic lines on the serial port (every touch, clipped text). Off: a host such as Pronterface would be flooded.
+#ifndef QQS_SERIAL_LOG
+  #define QQS_SERIAL_LOG 0
+#endif

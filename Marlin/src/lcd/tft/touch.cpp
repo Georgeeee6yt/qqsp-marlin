@@ -42,6 +42,9 @@
 
 
 #include "tft.h"
+#if ENABLED(QQS_UI)
+  #include "qqs/qqs_settings.h"   // QQS_SERIAL_LOG
+#endif
 
 bool Touch::enabled = true;
 int16_t Touch::x, Touch::y;
@@ -266,7 +269,9 @@ void Touch::touch(touch_control_t *control) {
     case BUTTON:
       #if ENABLED(QQS_UI)
         qqs_button_quiet_until = millis() + 350;
-        SERIAL_ECHOLNPGM("QQS touch ", x, ",", y);   // to tell real presses from phantom ones (USB log)
+        #if QQS_SERIAL_LOG
+          SERIAL_ECHOLNPGM("QQS touch ", x, ",", y);   // to tell real presses from phantom ones (USB log)
+        #endif
       #endif
       ((screenFunc_t)control->data)();
       break;
