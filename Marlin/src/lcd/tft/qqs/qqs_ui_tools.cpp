@@ -616,7 +616,10 @@ namespace qqs {
       if (!cal_confirm_ms || ELAPSED(millis(), cal_confirm_ms + 3000)) { cal_confirm_ms = millis(); ui.set_status(TR("3 秒內再按一次強制存檔", "Tap again within 3 s to force save")); redraw(); return; }
     }
     char h[32], cmd[80];
-    sprintf_P(cmd, PSTR("M2006 A\nM2006 M\nM2006 S0\nM500\n%s"), cal_heat_back(h));   // M: mesh from the leftover
+    // M: mesh from the leftover. v3.2.38: with a mesh built, M420 S1 once more before M500 (2026-12-06 a fresh mesh
+    // was found saved with leveling off; the step that left it off was not found).
+    sprintf_P(cmd, cal_res.resid_max > 0.05f ? PSTR("M2006 A\nM2006 M\nM2006 S0\nM420 S1\nM500\n%s")
+                                             : PSTR("M2006 A\nM2006 M\nM2006 S0\nM500\n%s"), cal_heat_back(h));
     if (!run(cmd)) return;
     ui.set_status(cal_res.resid_max > 0.05f ? TR("已存檔，同時做好網格", "Saved, mesh built") : TR("校準值已套用並存檔", "Calibration applied and saved"));
     ui.return_to_status();
