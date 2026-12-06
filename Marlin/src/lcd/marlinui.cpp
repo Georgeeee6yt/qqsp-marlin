@@ -1121,7 +1121,13 @@ void MarlinUI::init() {
       // Then we want to use only 50% of the time
       const uint16_t bbr2 = planner.block_buffer_runtime() >> 1;
 
+      // QQS-Pro v3.2.37: a REDRAW_NOW that arrives while drawing is throttled (a few ms of moves queued) was cleared
+      // below without drawing. Screens that keep themselves called (qqs live()) then were never called again: the
+      // calibration page froze after every 0.02 mm move until a longer move came along. Only clear it once drawn.
+      bool qqs_drawn = false;
+
       if ((should_draw() || drawing_screen) && (!bbr2 || bbr2 > max_display_update_time)) {
+        qqs_drawn = true;
 
         // Change state of drawing flag between screen updates
         if (!drawing_screen) switch (lcdDrawUpdate) {
@@ -1209,7 +1215,7 @@ void MarlinUI::init() {
         case LCDVIEW_CLEAR_CALL_REDRAW:
           clear_lcd(); break;
         case LCDVIEW_REDRAW_NOW:
-          refresh(LCDVIEW_NONE);
+          if (TERN1(QQS_UI, qqs_drawn)) refresh(LCDVIEW_NONE);
         case LCDVIEW_NONE:
         case LCDVIEW_CALL_REDRAW_NEXT:
         case LCDVIEW_CALL_NO_REDRAW:
