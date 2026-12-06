@@ -50,6 +50,7 @@
 
 #include "motion.h"
 #include "../gcode/queue.h"
+#include "qqs_zadj.h"   // QQS-Pro Z adjust (only with QQS_ZADJ)
 
 #if ENABLED(DELTA)
   #include "delta.h"
@@ -209,6 +210,10 @@ typedef struct PlannerBlock {
         max_entry_speed_sqr,                // Maximum allowable junction entry speed in (mm/sec)^2
         millimeters,                        // The total travel of this block in mm
         acceleration;                       // acceleration mm/sec^2
+
+  #if ENABLED(QQS_ZADJ)
+    float qqs_zadj;                         // QQS-Pro: Z adjust (mm) this block's end point was planned with
+  #endif
 
   union {
     abce_ulong_t steps;                     // Step count along each axis
@@ -746,11 +751,13 @@ class Planner {
       FORCE_INLINE static void apply_modifiers(xyze_pos_t &pos, bool leveling=ENABLED(PLANNER_LEVELING)) {
         TERN_(SKEW_CORRECTION, skew(pos));
         if (leveling) apply_leveling(pos);
+        TERN_(QQS_ZADJ, pos.z += qqs_zadj::planned);   // QQS-Pro: after leveling (fade sees the user's Z)
         TERN_(FWRETRACT, apply_retract(pos));
       }
 
       FORCE_INLINE static void unapply_modifiers(xyze_pos_t &pos, bool leveling=ENABLED(PLANNER_LEVELING)) {
         TERN_(FWRETRACT, unapply_retract(pos));
+        TERN_(QQS_ZADJ, pos.z -= qqs_zadj::planned);
         if (leveling) unapply_leveling(pos);
         TERN_(SKEW_CORRECTION, unskew(pos));
       }
@@ -843,6 +850,9 @@ class Planner {
       friend void do_homing_move(const AxisEnum, const float, const feedRate_t, const bool);
       friend void qqs_carriage_move(const float[3], const feedRate_t);   // QQS-Pro delta homing (delta.cpp)
       friend bool qqs_e_dry_move(const float, const feedRate_t);         // QQS-Pro extruder page test (qqs_ui_tools.cpp)
+      #if ENABLED(QQS_ZADJ)
+        friend void qqs_zadj::nudge();                                   // QQS-Pro Z adjust with nothing queued
+      #endif
   #endif
 
     /**

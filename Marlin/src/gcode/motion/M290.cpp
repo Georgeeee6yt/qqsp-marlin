@@ -26,6 +26,7 @@
 
 #include "../gcode.h"
 #include "../../feature/babystep.h"
+#include "../../module/qqs_zadj.h"
 #include "../../module/probe.h"
 #include "../../module/planner.h"
 
@@ -79,10 +80,17 @@ void GcodeSuite::M290() {
       }
   #else
     if (parser.seenval('Z') || parser.seenval('S')) {
-      const float offs = constrain(parser.value_axis_units(Z_AXIS), -2, 2);
-      babystep.add_mm(Z_AXIS, offs);
+      #if ENABLED(QQS_ZADJ)
+        // QQS-Pro: through the planner (qqs_zadj.h). Only what was accepted (homed, within +-1 mm) counts,
+        // for the probe offset too. With nothing queued it moves now.
+        const float offs = qqs_zadj::request(constrain(parser.value_axis_units(Z_AXIS), -2, 2));
+        qqs_zadj::nudge();
+      #else
+        const float offs = constrain(parser.value_axis_units(Z_AXIS), -2, 2);
+        babystep.add_mm(Z_AXIS, offs);
+      #endif
       #if ENABLED(BABYSTEP_ZPROBE_OFFSET)
-        if (parser.boolval('P', true)) mod_probe_offset(offs);
+        if (offs && parser.boolval('P', true)) mod_probe_offset(offs);
       #endif
     }
   #endif
@@ -112,6 +120,10 @@ void GcodeSuite::M290() {
 
     #if ENABLED(MESH_BED_LEVELING)
       SERIAL_ECHOLNPGM("MBL Adjust Z", bedlevel.z_offset);
+    #endif
+
+    #if ENABLED(QQS_ZADJ)
+      SERIAL_ECHOLNPGM("Z adjust ", qqs_zadj::target, " planned ", qqs_zadj::planned);
     #endif
 
     #if ENABLED(BABYSTEP_DISPLAY_TOTAL)

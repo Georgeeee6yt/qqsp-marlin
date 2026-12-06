@@ -2435,7 +2435,10 @@ uint32_t Stepper::block_phase_isr() {
 
         TERN_(LASER_SYNCHRONOUS_M106_M107, if (current_block->is_fan_sync()) planner.sync_fan_speeds(current_block->fan_speed));
 
-        if (!(current_block->is_fan_sync() || current_block->is_pwr_sync())) _set_position(current_block->position);
+        if (!(current_block->is_fan_sync() || current_block->is_pwr_sync())) {
+          _set_position(current_block->position);
+          TERN_(QQS_ZADJ, qqs_zadj::exec = current_block->qqs_zadj);   // QQS-Pro: frame of that position
+        }
 
         discard_current_block();
 
@@ -2443,6 +2446,8 @@ uint32_t Stepper::block_phase_isr() {
         if (!(current_block = planner.get_current_block()))
           return interval; // No more queued movements!
       }
+
+      TERN_(QQS_ZADJ, if (!current_block->is_page()) qqs_zadj::exec = current_block->qqs_zadj);   // QQS-Pro Z adjust
 
       // For non-inline cutter, grossly apply power
       #if HAS_CUTTER

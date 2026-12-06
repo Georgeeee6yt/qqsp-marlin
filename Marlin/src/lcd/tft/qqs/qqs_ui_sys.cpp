@@ -301,6 +301,15 @@ namespace qqs {
     // v3.2.31 (GPT review E03): the E direction can change outside the extruder page (M501 / M502 / settings load):
     // rewrite the DIR pins once the planner is idle. The direction bits stay as they are, only the pin level follows.
     ex_poll();                           // v3.2.32: extruder-page test clean-up, whatever screen is up
+    #if ENABLED(QQS_ZADJ)
+      // Z adjust from the UI: printing moves take it along by themselves; with nothing queued (paused, idle)
+      // send M2018 once the UI's G-code slot is free. Dropped when there is nothing left to do.
+      if (qqs_zadj::nudge_req) {
+        if (!qqs_zadj::pending()) qqs_zadj::nudge_req = false;
+        else if (!planner.has_blocks_queued() && !planner.cleaning_buffer_counter
+              && !(queue.injected_commands_P || queue.injected_commands[0]) && run("M2018")) qqs_zadj::nudge_req = false;
+      }
+    #endif
     static uint8_t e_flip_pins = 0xFF;
     if (qqs_settings.e_flip != e_flip_pins && !planner.busy()) { e_flip_pins = qqs_settings.e_flip; stepper.set_directions(); }
 

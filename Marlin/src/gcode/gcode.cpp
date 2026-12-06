@@ -40,6 +40,7 @@ GcodeSuite gcode;
 #if ENABLED(QQS_UI)
   #include "../lcd/tft/qqs/qqs_motion.h"
   #include "../lcd/tft/qqs/qqs_tools.h"
+  #include "../module/qqs_zadj.h"
 #endif
 
 #if ENABLED(PRINTCOUNTER)
@@ -1160,6 +1161,9 @@ void GcodeSuite::process_parsed_command(const bool no_ok/*=false*/) {
         case 2001: qqs_M2001(); break;                            // M2001: QQS-Pro resume from M2000
         case 2002: qqs_M2002(); break;                            // M2002: QQS-Pro safe lift + centre before homing
         case 2003: qqs_M2003(); break;                            // M2003: QQS-Pro first-layer offset
+        #if ENABLED(QQS_ZADJ)
+          case 2018: qqs_zadj::nudge(); break;                    // M2018: QQS-Pro Z adjust with nothing queued
+        #endif
         case 2005: qqs_M2005(); break;                            // M2005: QQS-Pro endstop repeatability test
         case 2006: qqs_M2006(); break;                            // M2006: QQS-Pro manual calibration moves
         case 2007: qqs_M2007(); break;                            // M2007: QQS-Pro probe tools (G33 / G29 wrappers)

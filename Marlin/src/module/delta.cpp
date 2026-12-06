@@ -260,7 +260,7 @@ static void qqs_home_failed(const uint8_t tower, const uint8_t why) {
   qqs_home_fail.why = why;
   static const char tw[3] = { 'X', 'Y', 'Z' };
   SERIAL_ECHOLNPGM("QQS home failed: tower ", AS_CHAR(tw[tower]), why == QQSHomeFail::STUCK ? " switch stays pressed" : " never reached its switch",
-                   " (pressed at start mask ", qqs_home_fail.start_pressed, ")");
+                   " (pressed at start mask ", int(qqs_home_fail.start_pressed), ")");   // uint8_t would print as a char
   kill(GET_TEXT_F(MSG_KILL_HOMING_FAILED));
 }
 
@@ -377,6 +377,9 @@ static void qqs_home_towers() {
 
 void home_delta() {
   DEBUG_SECTION(log_home_delta, "home_delta", DEBUGGING(LEVELING));
+
+  // QQS-Pro Z adjust ends here: G28 has synchronized the planner, and homing defines the frame anew
+  TERN_(QQS_ZADJ, qqs_zadj::clear());
 
   // Init the current position of all carriages to 0,0,0
   current_position.reset();

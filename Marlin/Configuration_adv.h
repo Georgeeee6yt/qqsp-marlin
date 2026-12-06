@@ -2068,6 +2068,10 @@
   //#define BABYSTEP_WITHOUT_HOMING
   #define BABYSTEP_ALWAYS_AVAILABLE       // Allow babystepping at all times (not just during movement).
   //#define BABYSTEP_XY                     // Also enable X/Y Babystepping. Not supported on DELTA!
+  // QQS-Pro: Z babysteps are not stepped in the temperature ISR but added to the planner's targets
+  // (module/qqs_zadj.h). The ISR flip-step-restore on all three towers stopped a TMC2208 (standalone,
+  // stealthChop) mid-print. Comment out to get the stock babystep back (A/B tests only).
+  #define QQS_ZADJ
   #define BABYSTEP_INVERT_Z false           // Change if Z babysteps should go the other way
   //#define BABYSTEP_MILLIMETER_UNITS       // Specify BABYSTEP_MULTIPLICATOR_(XY|Z) in mm instead of micro-steps
   #define BABYSTEP_MULTIPLICATOR_Z  1       // (steps or mm) Steps or millimeter distance for each Z babystep

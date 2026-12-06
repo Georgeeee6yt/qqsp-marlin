@@ -35,7 +35,9 @@ namespace qqs {
     LOOP_ABC(i) {
       float c, top;
       if (!carriage_z(p, i, c) || !carriage_z(home, i, top)) return false;
-      if (c > top - margin) return false;
+      // QQS-Pro Z adjust lifts the carriages by up to that much more than p.z says (it stays applied while parked)
+      const float zadj = TERN0(QQS_ZADJ, _MAX(0.0f, _MAX(qqs_zadj::target, qqs_zadj::planned)));
+      if (c + zadj > top - margin) return false;
     }
     return true;
   }

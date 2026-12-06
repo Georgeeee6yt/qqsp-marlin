@@ -1703,6 +1703,10 @@ void Planner::quick_stop() {
 
   // v3.2.23 (GPT review): flag the abort before the ISR runs again (was: wake_up, then quick_stop)
   stepper.quick_stop();
+
+  // QQS-Pro Z adjust: the dropped blocks may have carried more of it than the steppers ran. Fall back to the
+  // block the ISR took last (off by at most what one block added), so set_current_from_steppers stays true.
+  TERN_(QQS_ZADJ, qqs_zadj::planned = qqs_zadj::next = qqs_zadj::exec);
   if (was_enabled) stepper.wake_up();
 }
 
@@ -2956,6 +2960,8 @@ bool Planner::_populate_block(
 
   position = target;  // Update the position
 
+  TERN_(QQS_ZADJ, block->qqs_zadj = qqs_zadj::next);   // QQS-Pro: before the block is published
+
   #if ENABLED(POWER_LOSS_RECOVERY)
     block->sdpos = recovery.command_sdpos();
     block->start_position = position_float.asLogical();
@@ -2985,6 +2991,7 @@ void Planner::buffer_sync_block(const BlockFlagBit sync_flag/*=BLOCK_BIT_SYNC_PO
   block->flag.apply(sync_flag);
 
   block->position = position;
+  TERN_(QQS_ZADJ, block->qqs_zadj = qqs_zadj::planned);   // QQS-Pro: the frame this position is in
   #if ENABLED(BACKLASH_COMPENSATION)
     LOOP_NUM_AXES(axis) block->position[axis] += backlash.get_applied_steps((AxisEnum)axis);
   #endif
@@ -3178,14 +3185,29 @@ bool Planner::buffer_line(const xyze_pos_t &cart, const_feedRate_t fr_mm_s
       );
     #endif
 
-    // Cartesian XYZ to kinematic ABC, stored in global 'delta'
-    inverse_kinematics(machine);
-
     PlannerHints ph = hints;
     if (!hints.millimeters)
       ph.millimeters = (cart_dist_mm.x || cart_dist_mm.y)
         ? xyz_pos_t(cart_dist_mm).magnitude()
         : TERN0(HAS_Z_AXIS, ABS(cart_dist_mm.z));
+
+    #if ENABLED(QQS_ZADJ)
+      // QQS-Pro: move the Z adjust toward the target by at most RATE mm/s over this block's nominal time
+      // (it can only run slower, so that is an upper bound). Committed below only if the block was accepted.
+      float zadj = qqs_zadj::planned;
+      {
+        const float want = qqs_zadj::target - zadj;   // read once; the UI may change it while we wait for a slot
+        if (want && fr_mm_s > 0 && ph.millimeters > 0) {
+          const float lim = qqs_zadj::RATE * ph.millimeters / fr_mm_s;
+          zadj += constrain(want, -lim, lim);
+        }
+      }
+      machine.z += zadj - qqs_zadj::planned;
+      qqs_zadj::next = zadj;
+    #endif
+
+    // Cartesian XYZ to kinematic ABC, stored in global 'delta'
+    inverse_kinematics(machine);
 
     #if ENABLED(SCARA_FEEDRATE_SCALING)
       // For SCARA scale the feedrate from mm/s to degrees/s
@@ -3197,7 +3219,14 @@ bool Planner::buffer_line(const xyze_pos_t &cart, const_feedRate_t fr_mm_s
       const feedRate_t feedrate = fr_mm_s;
     #endif
     TERN_(HAS_EXTRUDERS, delta.e = machine.e);
-    if (buffer_segment(delta OPTARG(HAS_DIST_MM_ARG, cart_dist_mm), feedrate, extruder, ph)) {
+    const bool ok = buffer_segment(delta OPTARG(HAS_DIST_MM_ARG, cart_dist_mm), feedrate, extruder, ph);
+    #if ENABLED(QQS_ZADJ)
+      // A block too short to queue returns true without moving 'position': its target was absolute, so the
+      // next block's steps take the offset along. A refused block (cleaning) commits nothing.
+      if (ok) qqs_zadj::planned = zadj;
+      qqs_zadj::next = qqs_zadj::planned;
+    #endif
+    if (ok) {
       position_cart = cart;
       return true;
     }

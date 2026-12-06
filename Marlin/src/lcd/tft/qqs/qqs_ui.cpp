@@ -1018,7 +1018,18 @@ namespace qqs {
   // =========================================================================
 
   #if ENABLED(BABYSTEPPING)
-    static void bs_step(const float mm) { babystep.add_mm(Z_AXIS, mm); bs_total += mm; redraw(); }
+    #if ENABLED(QQS_ZADJ)
+      // QQS-Pro: through the planner (qqs_zadj.h); only the accepted amount counts. Not while stopping (the
+      // stop sequence homes, which clears it). With nothing queued, sys_poll() sends M2018 to move now.
+      static void bs_step(const float mm) {
+        if (stopping) return;
+        bs_total += qqs_zadj::request(mm);
+        qqs_zadj::nudge_req = true;
+        redraw();
+      }
+    #else
+      static void bs_step(const float mm) { babystep.add_mm(Z_AXIS, mm); bs_total += mm; redraw(); }
+    #endif
     static void bs_down() { bs_step(-0.02f); }
     static void bs_up()   { bs_step(+0.02f); }
   #endif
