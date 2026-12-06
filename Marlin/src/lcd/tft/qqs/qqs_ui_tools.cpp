@@ -372,6 +372,7 @@ namespace qqs {
 
   static uint8_t cal_n = 13, cal_idx = 0, cal_round = 0, cal_fail = 0;
   static float cal_z[CAL_MAX_PTS], cal_cur = 1.5f, cal_prev = NAN;
+  static bool cal_unsent = false;   // v3.2.37: cal_cur changed by a tap, M2006 Z not sent yet (cal_flush)
   static bool cal_ok = false;
   static millis_t cal_hot_ms = 0, cal_confirm_ms = 0;
   static float cal_orig_H, cal_orig_adj[3], cal_orig_R, cal_orig_ang[3];   // to undo "apply and measure again"
@@ -400,7 +401,7 @@ namespace qqs {
   static void cal_goto_point(const uint8_t i, const float z) {
     char cmd[40], a[16];
     sprintf_P(cmd, PSTR("M2006 P%u Z%s"), i, f2(a, z));
-    if (run(cmd)) cal_cur = z;
+    if (run(cmd)) { cal_cur = z; cal_unsent = false; }
   }
 
   // Heater targets from before the wizard raised them to 140/70: put back when leaving (0 = off).
@@ -409,6 +410,7 @@ namespace qqs {
 
   // Leave the wizard: restore the starting values (and the heaters).
   static void cal_leave() {
+    cal_unsent = false;   // a Z tap not sent yet is dropped with the wizard
     cal_res.H = cal_orig_H; cal_res.R = cal_orig_R;
     LOOP_ABC(i) { cal_res.adj[i] = cal_orig_adj[i]; cal_res.ang[i] = cal_orig_ang[i]; }
     char h[32], cmd[64];
@@ -447,7 +449,7 @@ namespace qqs {
     char cmd[48];
     sprintf_P(cmd, PSTR("M2006 S1\nM2006 P%u Z1.50"), cal_pt());
     if (!run(cmd)) return;
-    cal_cur = 1.5f;
+    cal_cur = 1.5f; cal_unsent = false;
     ui.set_status(TR("歸零後到第一點…", "Homing, to the first point…"));
     ui.goto_screen(cal_point_screen);
   }
@@ -492,11 +494,21 @@ namespace qqs {
 
   // ---- Point ----
 
-  static void cal_adj(const float d) {
-    const float z = constrain(cal_cur + d, -2.0f, 10.0f);
+  // v3.2.37: the number follows every tap; the move is sent when the UI's G-code slot is free (cal_flush, from the
+  // point screen). Taps that come while the last move is still running used to be dropped without a word (the
+  // settings pages have no status bar). M2006 Z is absolute, so taps in between merge into one move.
+  static void cal_flush() {
+    if (!cal_unsent || !inject_free()) return;
     char cmd[32], a[16];
-    sprintf_P(cmd, PSTR("M2006 Z%s"), f2(a, z));
-    if (run(cmd)) cal_cur = z;
+    sprintf_P(cmd, PSTR("M2006 Z%s"), f2(a, cal_cur));
+    queue.inject(cmd);
+    cal_unsent = false;
+  }
+  static bool cal_settled_here() { return !cal_unsent && queue_idle(); }   // the nozzle is at cal_cur
+  static void cal_adj(const float d) {
+    cal_cur = constrain(cal_cur + d, -2.0f, 10.0f);
+    cal_unsent = true;
+    cal_flush();
     redraw();
   }
   static void cal_m50() { cal_adj(-0.5f); }
@@ -507,21 +519,21 @@ namespace qqs {
   static void cal_p50() { cal_adj(+0.5f); }
 
   static void cal_prev_pt() {
-    if (!cal_idx || !queue_idle()) return;
+    if (!cal_idx || !cal_settled_here()) return;
     cal_idx--;
     cal_prev = NAN;
     cal_goto_point(cal_pt(), cal_z[cal_pt()] + 0.5f);   // come back a little above the last value
     redraw();
   }
   static void cal_rehome() {
-    if (!queue_idle()) return;
+    if (!cal_settled_here()) return;
     char cmd[40], a[16];
     sprintf_P(cmd, PSTR("M2006 R%u Z%s"), cal_pt(), f2(a, cal_cur));
     if (run(cmd)) { cal_prev = cal_cur; ui.set_status(TR("重新歸零後回到同一點…", "Re-homing, back to this point…")); }
     redraw();
   }
   static void cal_point_done() {
-    if (!queue_idle()) return;
+    if (!cal_settled_here()) return;
     cal_z[cal_pt()] = cal_cur;
     cal_prev = NAN;
     if (++cal_idx < cal_n) {
@@ -551,6 +563,7 @@ namespace qqs {
   static void cal_point_screen() {
     static millis_t next_ms = 0;
     ui.defer_status_screen();
+    cal_flush();
     if (!live(next_ms, 400)) return;
 
     touch.clear();
@@ -559,7 +572,7 @@ namespace qqs {
     sprintf_P(t, TR("第 %u/%u 點：%s", "Point %u/%u: %s"), cal_idx + 1, cal_n, cal_name(nm, cal_pt()));
     header(t, cal_point_back);
 
-    const bool busy = !queue_idle();
+    const bool busy = !cal_settled_here();
     canvas(0, HEADER_H, TFT_WIDTH, 88, C_BG);
     text_c(0, 0, TFT_WIDTH, F_XL, C_TEXT, C_BG, f2(a, cal_cur));
     if (busy) text_c(0, 48, TFT_WIDTH, F_S, C_WARN, C_BG, TR("移動中…", "Moving…"));
@@ -591,7 +604,7 @@ namespace qqs {
     cal_idx = 0; cal_prev = NAN; cal_round++;
     sprintf_P(cmd, PSTR("M2006 A\nM2006 P%u Z1.50"), cal_pt());
     if (!run(cmd)) return;
-    cal_cur = 1.5f;
+    cal_cur = 1.5f; cal_unsent = false;
     ui.set_status(TR("套用，再量一輪…", "Applying, homing, next round…"));
     ui.goto_screen(cal_point_screen);
   }
