@@ -1233,7 +1233,8 @@ namespace qqs {
     term_in[0] = '\0'; term_len = 0; term_in_dirty = true;
   }
   static void tk_m503() { term_send_str("M503"); }
-  static void tk_m119() { term_send_str("M119"); }
+  static bool term_alt = false;   // v3.2.38: second set of letters on the first row (M420 V, M665 R/H, M2003 D, G2 I/J …)
+  static void tk_alt() { term_alt = !term_alt; redraw(); }
   static void tk_m114() { term_send_str("M114"); }
   static void tk_m500() { term_send_str("M500"); }
   static void term_up()   { if (term_scroll < TERM_LINES - TERM_SHOW - 1) term_scroll += 3; term_dirty = true; }
@@ -1260,8 +1261,11 @@ namespace qqs {
     term_draw_in();
 
     constexpr int16_t ky = HEADER_H + TERM_SHOW * 15 + 32, kh = 27, kp = 29;
-    static const char row1[] = "GMTSEFXYZP";
-    static const screenFunc_t row1_cb[10] = { tk<'G'>, tk<'M'>, tk<'T'>, tk<'S'>, tk<'E'>, tk<'F'>, tk<'X'>, tk<'Y'>, tk<'Z'>, tk<'P'> };
+    static const char row1a[] = "GMTSEFXYZP", row1b[] = "VRHDLIJKCA";
+    static const screenFunc_t row1a_cb[10] = { tk<'G'>, tk<'M'>, tk<'T'>, tk<'S'>, tk<'E'>, tk<'F'>, tk<'X'>, tk<'Y'>, tk<'Z'>, tk<'P'> },
+                              row1b_cb[10] = { tk<'V'>, tk<'R'>, tk<'H'>, tk<'D'>, tk<'L'>, tk<'I'>, tk<'J'>, tk<'K'>, tk<'C'>, tk<'A'> };
+    const char * const row1 = term_alt ? row1b : row1a;
+    const screenFunc_t * const row1_cb = term_alt ? row1b_cb : row1a_cb;
     static const char row2[] = "1234567890.";
     static const screenFunc_t row2_cb[11] = { tk<'1'>, tk<'2'>, tk<'3'>, tk<'4'>, tk<'5'>, tk<'6'>, tk<'7'>, tk<'8'>, tk<'9'>, tk<'0'>, tk<'.'> };
     char k[2] = { 0, 0 };
@@ -1273,7 +1277,7 @@ namespace qqs {
     { Btn b; b.label = "-";    button(1,   y3, 27, kh, b, tk<'-'>); }
     { Btn b; b.label = TR("空白", "Spc"); b.font = &F_S; button(30,  y3, 36, kh, b, tk_sp); }
     { Btn b; b.label = "M503"; b.font = &F_S; b.fg = C_COLD; button(68,  y3, 42, kh, b, tk_m503); }
-    { Btn b; b.label = "M119"; b.font = &F_S; b.fg = C_COLD; button(112, y3, 42, kh, b, tk_m119); }
+    { Btn b; b.label = term_alt ? "GMT" : "ABC"; b.font = &F_S; b.fg = C_ACCENT; if (term_alt) b.border = C_ACCENT; button(112, y3, 42, kh, b, tk_alt); }
     { Btn b; b.label = "M114"; b.font = &F_S; b.fg = C_COLD; button(156, y3, 42, kh, b, tk_m114); }
     { Btn b; b.label = "M500"; b.font = &F_S; b.fg = C_COLD; button(200, y3, 42, kh, b, tk_m500); }
     { Btn b; b.label = "↑";    button(244, y3, 27, kh, b, tk_hist); }
