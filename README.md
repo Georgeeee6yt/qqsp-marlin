@@ -2,7 +2,7 @@
 
 給 **FLSUN QQ-S Pro**（Delta，HiSpeed 主板，STM32F103VE）用的 Marlin 2.1.2.1 韌體，觸控介面有中文和英文，原廠的 MKS Wi-Fi 模組也可以照常使用。
 
-目前版本 **v3.2.34**。各版本跟 commit 的對照請看 [`VERSIONS.md`](VERSIONS.md)。
+目前版本 **v3.2.35**。各版本跟 commit 的對照請看 [`VERSIONS.md`](VERSIONS.md)。
 
 > ⚠️ 這是個人改機用的韌體，只在一台機器上用過。預設是 **BMG 擠出機**（E 反向、415 步/mm），原廠擠出機請刷完到「設定 → 機器參數 → 擠出機」改成原廠 367、方向調整後存檔。刷之前先用 `M503` 把原本的設定記下來。
 

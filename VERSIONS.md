@@ -4,6 +4,7 @@
 
 | 版本 | commit | 說明 |
 |---|---|---|
+| v3.2.35 | [`df90484`](https://github.com/Georgeeee6yt/qqsp-marlin/commit/df90484f570d393ef533f4ccdc1503cccea68756) | v3.2.35: print-time Z adjust goes through the planner (QQS_ZADJ) instead of Delta babysteps in the temperature ISR, which shut a TMC2208 (standalone, stealthChop) down mid-print; Homing Failed line prints the mask as a number |
 | v3.2.34 | [`78a9b29`](https://github.com/Georgeeee6yt/qqsp-marlin/commit/78a9b29a3375fc08bb23dbb27f98b5c8963d3faa) | v3.2.34: homing no longer trusts one read of a switch: pressed = 8 reads over 8 ms; a tower pressed before homing goes 3 mm down off its switch first (still pressed = stuck switch), so every tower takes part in the long climb; Homing Failed names the tower and the reason, and the halt screen shows it with which switches read pressed when homing began; Z offset page fix (M2003 keeps the homed state) |
 | v3.2.33 | [`29e11a0`](https://github.com/Georgeeee6yt/qqsp-marlin/commit/29e11a0f115c2e23701737eecf2652df44030781) | v3.2.33: English clips George found on v3.2.32: touch-calibration text box full width ("Tap the cross center (bottom right)" was 270 px in 240), Wi-Fi join/hotspot lines shortened; hotspot note ends with a period now that its second line is gone |
 | v3.2.32 | [`2c840ca`](https://github.com/Georgeeee6yt/qqsp-marlin/commit/2c840ca347ad863e0c84a7f8760472107cf6f61f) | v3.2.32: extruder test clean-up runs from sys_poll (any screen), Back during the test stops it and leaves |
