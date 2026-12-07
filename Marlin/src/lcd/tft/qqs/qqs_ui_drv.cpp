@@ -414,6 +414,8 @@ namespace qqs {
 
   // Every idle (sys_poll): the switches during the test move, and the deferred copy
   void drv_poll() {
+    static bool first = true;                      // confirmed: unlock at once, not only once the status screen shows
+    if (first) { first = false; if (qqs_settings.drv == QQS_DRV_THIS) qqs_drv_lock = false; }   // (power-loss resume homes)
     if (swap_req && ELAPSED(millis(), swap_at)) {
       const uint8_t d = swap_req; swap_req = 0;
       sw_err = swap_to(d);
