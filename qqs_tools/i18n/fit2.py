@@ -59,7 +59,7 @@ res={}   # en -> list of (font, avail, zh, where)
 unres={}
 FUNCS={}   # function -> pairs it writes into its buffer argument or returns
 ALLB={}
-for fname in ['qqs_ui.cpp','qqs_ui_tools.cpp','qqs_ui_probe.cpp','qqs_ui_wifi.cpp','qqs_ui_sys.cpp','qqs_draw.cpp','qqs_motion.cpp']:
+for fname in ['qqs_ui.cpp','qqs_ui_tools.cpp','qqs_ui_probe.cpp','qqs_ui_wifi.cpp','qqs_ui_sys.cpp','qqs_ui_drv.cpp','qqs_draw.cpp','qqs_motion.cpp']:
     lines=open(os.path.join(SRC,fname),encoding='utf-8').read().split('\n')
     blocks=[];cur=[];name='(file)'
     for i,L in enumerate(lines,1):
@@ -78,7 +78,7 @@ for fname in ['qqs_ui.cpp','qqs_ui_tools.cpp','qqs_ui_probe.cpp','qqs_ui_wifi.cp
             if m.group(1) in prm: ps|=set(TRre.findall(m.group(2)))
         for m in re.finditer(r'return\s([^;]*)',body): ps|=set(TRre.findall(m.group(1)))
         if ps: FUNCS[name]=ps
-for fname in ['qqs_ui.cpp','qqs_ui_tools.cpp','qqs_ui_probe.cpp','qqs_ui_wifi.cpp','qqs_ui_sys.cpp','qqs_draw.cpp','qqs_motion.cpp']:
+for fname in ['qqs_ui.cpp','qqs_ui_tools.cpp','qqs_ui_probe.cpp','qqs_ui_wifi.cpp','qqs_ui_sys.cpp','qqs_ui_drv.cpp','qqs_draw.cpp','qqs_motion.cpp']:
     lines=open(os.path.join(SRC,fname),encoding='utf-8').read().split('\n')
     # split into functions
     blocks=[];cur=[];name='(file)'
@@ -140,7 +140,7 @@ for fname in ['qqs_ui.cpp']:
             prs=TRre.findall(L)
             for k,p in enumerate(prs): res.setdefault(p,[]).append(('M' if k==0 else 'S',69,f'{fname}:{i}'))
 allp=set()
-for fname in ['qqs_ui.cpp','qqs_ui_tools.cpp','qqs_ui_probe.cpp','qqs_ui_wifi.cpp','qqs_ui_sys.cpp','qqs_draw.cpp','qqs_motion.cpp']:
+for fname in ['qqs_ui.cpp','qqs_ui_tools.cpp','qqs_ui_probe.cpp','qqs_ui_wifi.cpp','qqs_ui_sys.cpp','qqs_ui_drv.cpp','qqs_draw.cpp','qqs_motion.cpp']:
     allp|=set(TRre.findall(open(os.path.join(SRC,fname),encoding='utf-8').read()))
 over=[]
 for p,sites in res.items():

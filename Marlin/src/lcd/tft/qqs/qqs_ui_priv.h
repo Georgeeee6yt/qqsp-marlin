@@ -47,6 +47,10 @@ namespace qqs {
   // qqs_ui_probe.cpp (v3.3)
   void go_probe();
   void go_mesh();
+  // qqs_ui_drv.cpp (v3.2.39): motor direction test, TMC / A4988 bin swap
+  void go_drv_test();
+  bool drv_boot();
+  void drv_poll();
 
   // qqs_anim2.cpp: the probe / PID animations (base picture + slots, see qqs_tools/anim2/gen_anim2.py)
   struct Anim2 {

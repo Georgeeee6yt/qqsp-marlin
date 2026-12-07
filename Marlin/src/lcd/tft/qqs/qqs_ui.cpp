@@ -51,7 +51,9 @@ qqs_settings_t qqs_settings;
 uint32_t qqs_sel_size = 0;   // set by CardReader::selectByIndex
 
 void qqs_settings_reset() {
+  const uint8_t drv = qqs_settings.drv;       // v3.2.39: a reset keeps the confirmed driver (RAM is 0 at power-up)
   memset(&qqs_settings, 0, sizeof(qqs_settings));
+  qqs_settings.drv = drv;
   qqs_settings.layer_offset        = 0.10f;   // v2.2: H 355.72 calibrated, printed at 355.62
   qqs_settings.test_count          = 5;
   qqs_settings.soak_minutes        = 0;
@@ -846,6 +848,13 @@ namespace qqs {
     sprintf_P(v, PSTR("%s mm"), fmt_signed2(qqs_settings.layer_offset));                row(TR("第一層偏移", "First-layer offset"), v);
     sprintf_P(v, PSTR("%s"), f2(a, planner.settings.axis_steps_per_mm[E_AXIS]));       row(TR("E 步數", "E steps"), v);
     sprintf_P(v, PSTR("%d mm"), int(bowden()));                                          row(TR("Bowden 管長", "Bowden length"), v);
+    // v3.2.39: which bin this is; the row opens the motor direction test
+    #ifdef QQS_DRIVER_A4988
+      row(TR("馬達", "Motors"), TR("A4988（點這裡重測）", "A4988 (tap: test)"));
+    #else
+      row(TR("馬達", "Motors"), TR("TMC2208/2209（點這裡重測）", "TMC2208/2209 (tap: test)"));
+    #endif
+    touch.add_control(BUTTON, 0, HEADER_H + 32 + y - 20, TFT_WIDTH, 20, (intptr_t)go_drv_test);
   }
 
   static void reset_confirm() {

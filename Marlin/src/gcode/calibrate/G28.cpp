@@ -27,6 +27,10 @@
 #include "../../module/endstops.h"
 #include "../../module/planner.h"
 #include "../../module/stepper.h" // for various
+#if ENABLED(QQS_UI)
+  #include "../../lcd/tft/qqs/qqs_settings.h"
+  #include "../../sd/cardreader.h"
+#endif
 
 #if HAS_MULTI_HOTEND
   #include "../../module/tool_change.h"
@@ -203,6 +207,15 @@
  *  Z   Home to the Z endstop
  */
 void GcodeSuite::G28() {
+  #if ENABLED(QQS_UI)
+    // v3.2.39: no homing before the motor direction test (wrong bin = carriages driven into the bed)
+    if (qqs_drv_lock) {
+      SERIAL_ECHOLNPGM("G28 refused: motor direction not confirmed (test on the screen)");
+      ui.set_status(TR("先做馬達方向測試", "Do the motor direction test first"));
+      if (IS_SD_PRINTING() || card.isFileOpen()) card.abortFilePrintSoon();
+      return;
+    }
+  #endif
   DEBUG_SECTION(log_G28, "G28", DEBUGGING(LEVELING));
   if (DEBUGGING(LEVELING)) log_machine_info();
 

@@ -850,6 +850,7 @@ class Planner {
       friend void do_homing_move(const AxisEnum, const float, const feedRate_t, const bool);
       friend void qqs_carriage_move(const float[3], const feedRate_t);   // QQS-Pro delta homing (delta.cpp)
       friend bool qqs_e_dry_move(const float, const feedRate_t);         // QQS-Pro extruder page test (qqs_ui_tools.cpp)
+      friend bool qqs_tower_test_move(const float, const feedRate_t);    // QQS-Pro motor direction test (qqs_ui_drv.cpp)
       #if ENABLED(QQS_ZADJ)
         friend void qqs_zadj::nudge();                                   // QQS-Pro Z adjust with nothing queued
       #endif

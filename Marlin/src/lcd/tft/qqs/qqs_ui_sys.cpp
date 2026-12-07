@@ -277,6 +277,7 @@ namespace qqs {
   // =========================================================================
 
   static uint8_t ee_err = 0;
+  uint8_t ee_error() { return ee_err; }
   static void lang_pick(const uint8_t l) {
     qqs_settings.lang = l; qqs_settings.lang_set = 1;
     if (!ee_err) queue.inject(F("M500"));   // after an EEPROM mismatch the user decides on saving
@@ -318,6 +319,13 @@ namespace qqs {
       lang_done = true;
       if (!qqs_settings.lang_set) { ui.goto_screen(lang_screen); return; }
     }
+    // v3.2.39: motor direction test / TMC-A4988 bin swap, after the language (its screens are in that language)
+    static bool drv_done = false;
+    if (!drv_done && lang_done && qqs_settings.lang_set && ui.on_status_screen() && !wait_for_user) {
+      drv_done = true;
+      if (drv_boot()) return;
+    }
+    drv_poll();
     #if HAS_LEVELING && DISABLED(AUTO_BED_LEVELING_UBL)
       static bool lev_done = false;       // v3.2.28: leveling back on after power-up if M500 saved it on
       if (!lev_done) {

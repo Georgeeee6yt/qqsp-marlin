@@ -233,7 +233,7 @@ void forward_kinematics(const_float_t z1, const_float_t z2, const_float_t z3) {
 #define QQS_HOME_SPREAD_WARN  0.05f  // mm: status-line warning above this
 float qqs_home_spread[3];            // last homing: max - min of the three touches per tower (mm)
 
-static bool qqs_tower_pin(const uint8_t i) {
+bool qqs_tower_pin(const uint8_t i) {
   switch (i) {
     case 0:  return READ(X_MAX_PIN) != X_MAX_ENDSTOP_INVERTING;
     case 1:  return READ(Y_MAX_PIN) != Y_MAX_ENDSTOP_INVERTING;
@@ -244,7 +244,7 @@ static bool qqs_tower_pin(const uint8_t i) {
 // v3.2.34: "pressed" only when the pin reads pressed 8 times over ~8 ms. One read used to be enough, and a single
 // glitch at the start of homing made that tower sit out the long climb (George 2026-12-05: Y and Z went up,
 // X stayed low, then the 6 mm slow touch could not reach and it was Homing Failed).
-static bool qqs_tower_at_switch(const uint8_t i) {
+bool qqs_tower_at_switch(const uint8_t i) {
   LOOP_L_N(k, 8) {
     if (!qqs_tower_pin(i)) return false;
     if (k < 7) delay(1);

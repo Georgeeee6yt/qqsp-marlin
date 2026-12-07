@@ -128,5 +128,7 @@ void home_delta();
   // Set just before a Homing Failed halt (v3.2.34), shown on the halt screen.
   struct QQSHomeFail { enum : uint8_t { MISSED = 1, STUCK = 2 }; uint8_t tower, why, start_pressed; };   // tower 1..3, 0 = none
   extern QQSHomeFail qqs_home_fail;
+  bool qqs_tower_pin(const uint8_t i);         // one read: tower 0..2 switch pressed
+  bool qqs_tower_at_switch(const uint8_t i);   // pressed on 8 reads over ~8 ms
   extern float qqs_home_spread[3];   // last G28: max - min of the three slow touches per tower (mm), v3.2.25
 #endif

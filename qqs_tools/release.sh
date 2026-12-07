@@ -10,7 +10,7 @@
 #   - 修正：刷寫畫面重畫邏輯，畫面不再停在 59～61%。
 #   - 測試：刷模組網頁看進度一路走完。
 #
-# Does: build (fw: pio env flsun_hispeedv1; esp: firmware + SPIFFS), check the version string is in the bin,
+# Does: build (fw: both bins via make_fw_pack.sh, laid out in <folder>/SD/; esp: firmware + SPIFFS), check the version string is in the bin,
 # write $OUT/<folder>/ (bins, README.md = header with size/SHA + notes, patch), with --bundle also
 # $OUT/_source/<bundle>, then put the commit on the public GitHub mirror (git am, VERSIONS.md row, README version
 # line, push main). Prints what to copy to the PC. It does NOT touch the PC or the project docs.
@@ -46,15 +46,15 @@ D="$OUT/$DIR"; rm -rf "$D"; mkdir -p "$D"
 SUBJ=$(git log -1 --format=%s)
 
 if [ "$KIND" = fw ]; then
-  pio run -e flsun_hispeedv1 >/tmp/release_build.log 2>&1 || { tail -30 /tmp/release_build.log; die "build failed"; }
-  BIN=.pio/build/flsun_hispeedv1/Robin_mini.bin
   grep -q "QQS_FW_VERSION \"$TAG\"" Marlin/Configuration.h || die "Configuration.h QQS_FW_VERSION is not $TAG"
-  grep -aq "$TAG" "$BIN" || die "$TAG not found in the bin"
-  cp "$BIN" "$D/"
+  # v3.2.39: two bins (TMC / A4988) + QQSP_FW/LIST.TXT, laid out for the SD card root
+  qqs_tools/make_fw_pack.sh "$D" >/tmp/release_pack.log 2>&1 || { tail -30 /tmp/release_pack.log; die "build failed"; }
   git diff "$FW_BASE" "$TAG" > "$D/qqsp_$TAG.patch"
   { echo "# QQ-S Pro Marlin $TAG"
     echo
-    echo "- \`Robin_mini.bin\`：$(size "$D/Robin_mini.bin") bytes（上限 491,520），SHA-256 開頭 \`$(sha16 "$D/Robin_mini.bin")\`。只出 BMG 版。"
+    echo "- **把 \`SD\` 資料夾裡的東西（\`Robin_mini.bin\` 和 \`QQSP_FW\` 資料夾）整個複製到 SD 卡根目錄**，再開機。開機會先做馬達方向測試，選錯驅動器時自動換成另一版並要求重新開機。"
+    echo "- TMC2208/2209：$(size "$D/SD/QQSP_FW/TMC.BIN") bytes（上限 491,520），SHA-256 開頭 \`$(sha16 "$D/SD/QQSP_FW/TMC.BIN")\`（= \`Robin_mini.bin\`）。"
+    echo "- A4988：$(size "$D/SD/QQSP_FW/A4988.BIN") bytes，SHA-256 開頭 \`$(sha16 "$D/SD/QQSP_FW/A4988.BIN")\`。"
     echo "- 原始碼差異：\`qqsp_$TAG.patch\`（\`git diff $FW_BASE $TAG\`）。"
     echo
     cat "$NOTES"; } > "$D/README.md"

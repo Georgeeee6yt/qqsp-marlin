@@ -67,6 +67,9 @@
 
 #include "planner.h"
 #include "../feature/qqs_perf.h"
+#if ENABLED(QQS_UI)
+  #include "../lcd/tft/qqs/qqs_settings.h"
+#endif
 #include "stepper.h"
 #include "motion.h"
 #include "temperature.h"
@@ -3043,6 +3046,14 @@ bool Planner::buffer_segment(const abce_pos_t &abce
 
   // If we are cleaning, do not accept queuing of movements
   if (cleaning_buffer_counter) return false;
+
+  #if ENABLED(QQS_UI)
+    // v3.2.39: tower moves wait for the motor direction test (a wrong-direction bin would drive the carriages down)
+    if (qqs_drv_lock && !qqs_drv_moving
+      && (LROUND(abce.a * settings.axis_steps_per_mm[A_AXIS]) != position.a
+       || LROUND(abce.b * settings.axis_steps_per_mm[B_AXIS]) != position.b
+       || LROUND(abce.c * settings.axis_steps_per_mm[C_AXIS]) != position.c)) return false;
+  #endif
 
   // When changing extruders recalculate steps corresponding to the E position
   #if ENABLED(DISTINCT_E_FACTORS)

@@ -16,12 +16,23 @@ typedef struct __attribute__((__packed__)) {
   uint8_t lang;                // v3.2.29 i18n: 0 = 中文, 1 = English (was reserved[0]: old EEPROM reads 0)
   uint8_t lang_set;            // v3.2.29 i18n: the language was picked once (0 = ask at power-up)
   uint8_t e_flip;              // v3.2.30 extruder page: 1 = E direction opposite to the build's INVERT_E0_DIR
-  uint8_t reserved[3];
+  uint8_t drv;                 // v3.2.39 motor direction test (was reserved[0]: old EEPROM reads 0 = ask): QQS_DRV_*
+  uint8_t reserved[2];
 } qqs_settings_t;
 
 extern qqs_settings_t qqs_settings;
 
 void qqs_settings_reset();
+
+// v3.2.39: which driver the direction test confirmed. Kept by M502 / "restore defaults"; an unreadable EEPROM asks again.
+enum : uint8_t { QQS_DRV_NONE = 0, QQS_DRV_TMC = 1, QQS_DRV_A4988 = 2, QQS_DRV_VERIFY = 0x10 };   // VERIFY: test again after the swap
+#ifdef QQS_DRIVER_A4988
+  #define QQS_DRV_THIS QQS_DRV_A4988
+#else
+  #define QQS_DRV_THIS QQS_DRV_TMC
+#endif
+extern bool qqs_drv_lock;      // no XYZ motion / homing until the direction is confirmed for this bin
+extern bool qqs_drv_moving;    // the test move itself is allowed through
 
 // v3.2.29 i18n: every UI string is a pair, picked at draw time. Both live in flash (~14 KB of English).
 #define TR(zh, en) (qqs_settings.lang ? (en) : (zh))
