@@ -31,6 +31,7 @@ namespace qqs {
   // qqs_ui_tools.cpp
   void go_zoff();
   void go_cal();
+  void go_mm();                             // v3.2.44: manual (paper) mesh, the calibration wizard on the G29 grid
   void go_sensors();
   void open_bs_prompt(const float total);   // end of a print with Z babystepping: offer to keep it
   void info_tabs(const uint8_t tab);        // tab strip under the header on the info pages: 0 info, 1 sensors, 2 Wi-Fi

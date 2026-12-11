@@ -362,8 +362,16 @@ namespace qqs {
   static const uint8_t cal_order13[13] = { 0, 1, 3, 5, 7, 9, 11, 15, 16, 17, 18, 13, 14 };
   static const uint8_t cal_order19[19] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 15, 16, 17, 18, 13, 14 };
   static const uint8_t *cal_order(const uint8_t n) { return n == 19 ? cal_order19 : cal_order13; }
+  static bool mm = false;                       // v3.2.44: the wizard runs as the manual mesh (below)
+  static float mm_x(const uint8_t k);
+  static float mm_y(const uint8_t k);
   // "中心", "邊 3", "內 2" (edge points numbered 1-12 from the X tower, inner 1-6)
   static char *cal_name(char *o, const uint8_t i) {
+    if (mm) {                                   // v3.2.44: manual mesh point by its position (i = order index)
+      if (!i) strcpy(o, TR("中心", "Center"));
+      else sprintf_P(o, PSTR("X%d Y%d"), int(lroundf(mm_x(i))), int(lroundf(mm_y(i))));
+      return o;
+    }
     if (!i) strcpy(o, TR("中心", "Center"));
     else if (i <= 12) sprintf_P(o, TR("邊 %u", "Edge %u"), i);       // drawn with F_S
     else sprintf_P(o, TR("內 %u", "Inner %u"), i - 12);               // drawn with F_S
@@ -378,6 +386,37 @@ namespace qqs {
   static float cal_orig_H, cal_orig_adj[3], cal_orig_R, cal_orig_ang[3];   // to undo "apply and measure again"
 
   static uint8_t cal_pt() { return cal_order(cal_n)[cal_idx]; }
+
+  // ---- v3.2.44 manual mesh: the same wizard, one paper point per reachable G29 grid point ----
+  // George 2026-12-12: the probe mesh keeps the same shape whatever is changed on the probe, yet the first layer
+  // scrapes / floats at fixed spots. The paper at the printing height is the reference: measure every grid point.
+  static uint8_t mm_ord[GRID_MAX_POINTS_X * GRID_MAX_POINTS_Y], mm_n = 0;   // i * GRID_MAX_POINTS_Y + j, measuring order
+  static constexpr float MM_LIM = DELTA_PRINTABLE_RADIUS - (PROBING_MARGIN);   // the G29 grid's span on this delta
+  static float mm_x(const uint8_t k) { return -MM_LIM + (mm_ord[k] / GRID_MAX_POINTS_Y) * (2 * MM_LIM / (GRID_MAX_POINTS_X - 1)); }
+  static float mm_y(const uint8_t k) { return -MM_LIM + (mm_ord[k] % GRID_MAX_POINTS_Y) * (2 * MM_LIM / (GRID_MAX_POINTS_Y - 1)); }
+  static float &mm_cell(const uint8_t k) { return mm_z[mm_ord[k] / GRID_MAX_POINTS_Y][mm_ord[k] % GRID_MAX_POINTS_Y]; }
+  // Centre first (the reference the rest is judged against), then row by row from the front, back and forth.
+  static void mm_build_order() {
+    constexpr uint8_t ci = GRID_MAX_POINTS_X / 2, cj = GRID_MAX_POINTS_Y / 2;
+    mm_n = 0;
+    mm_ord[mm_n++] = ci * GRID_MAX_POINTS_Y + cj;
+    for (uint8_t j = 0; j < GRID_MAX_POINTS_Y; j++)
+      for (uint8_t n = 0; n < GRID_MAX_POINTS_X; n++) {
+        const uint8_t i = (j & 1) ? GRID_MAX_POINTS_X - 1 - n : n;
+        if (i == ci && j == cj) continue;
+        const float x = -MM_LIM + i * (2 * MM_LIM / (GRID_MAX_POINTS_X - 1)), y = -MM_LIM + j * (2 * MM_LIM / (GRID_MAX_POINTS_Y - 1));
+        if (HYPOT(x, y) <= MM_LIM + 0.5f) mm_ord[mm_n++] = i * GRID_MAX_POINTS_Y + j;   // same reach as the mesh page
+      }
+  }
+  static uint8_t pt_count() { return mm ? mm_n : cal_n; }
+  // Go to this point at z (manual mesh: a grid point by X / Y; calibration: point P)
+  static void cal_goto_point(const uint8_t i, const float z);
+  static void pt_goto(const float z) {
+    if (!mm) { cal_goto_point(cal_pt(), z); return; }
+    char cmd[64], a[16], b[16], c[16];
+    sprintf_P(cmd, PSTR("M2006 X%s Y%s Z%s"), f2(a, mm_x(cal_idx)), f2(b, mm_y(cal_idx)), f2(c, z));
+    if (run(cmd)) { cal_cur = z; cal_unsent = false; }
+  }
 
   // v3.2.28: the new values hardly differ from the ones this round was measured with: more rounds won't change
   // anything, what is left is the bed's shape (saved as a mesh)
@@ -414,15 +453,16 @@ namespace qqs {
     cal_res.H = cal_orig_H; cal_res.R = cal_orig_R;
     LOOP_ABC(i) { cal_res.adj[i] = cal_orig_adj[i]; cal_res.ang[i] = cal_orig_ang[i]; }
     char h[32], cmd[64];
-    sprintf_P(cmd, cal_active ? PSTR("M2006 A\nM2006 S0\n%s") : PSTR("M2006 S0\n%s"), cal_heat_back(h));
+    // manual mesh (v3.2.44): the geometry was never touched, and the mesh only changes at the very end
+    sprintf_P(cmd, cal_active && !mm ? PSTR("M2006 A\nM2006 S0\n%s") : PSTR("M2006 S0\n%s"), cal_heat_back(h));
     if (!run(cmd)) return;
-    ui.return_to_status();
+    if (mm) go_mesh(); else ui.return_to_status();
   }
   // Back from the prep page (nothing started): heaters back, to the settings page.
   static void cal_prep_back() {
     char h[32];
     if (!run(cal_heat_back(h))) return;
-    go_settings();
+    if (mm) go_mesh(); else go_settings();
   }
 
   // ---- Prep ----
@@ -446,8 +486,9 @@ namespace qqs {
     LOOP_ABC(i) { cal_orig_adj[i] = delta_endstop_adj[i]; cal_orig_ang[i] = delta_tower_angle_trim[i]; }
     cal_orig_R = delta_radius;
     cal_round = 1; cal_fail = 0; cal_idx = 0; cal_prev = NAN;
-    char cmd[48];
-    sprintf_P(cmd, PSTR("M2006 S1\nM2006 P%u Z1.50"), cal_pt());
+    char cmd[64], a[16], b[16];
+    if (mm) sprintf_P(cmd, PSTR("M2006 S1\nM2006 X%s Y%s Z1.50"), f2(a, mm_x(0)), f2(b, mm_y(0)));
+    else    sprintf_P(cmd, PSTR("M2006 S1\nM2006 P%u Z1.50"), cal_pt());
     if (!run(cmd)) return;
     cal_cur = 1.5f; cal_unsent = false;
     ui.set_status(TR("歸零後到第一點…", "Homing, to the first point…"));
@@ -461,11 +502,11 @@ namespace qqs {
     if (!live(next_ms, 1000)) return;
 
     touch.clear();
-    header(TR("手動校準", "Manual"), cal_prep_back);
+    header(mm ? TR("手動網格", "Manual Mesh") : TR("手動校準", "Manual"), cal_prep_back);
     canvas(0, HEADER_H, TFT_WIDTH, 100, C_BG);
     text(10, 4,  F_S, C_TEXT, C_BG, TR("1. 清理噴嘴", "1. Clean the nozzle"));
     text(10, 22, F_S, C_TEXT, C_BG, TR("2. 將影印紙放置在熱床上", "2. Put a sheet of paper on the bed"));
-    text(10, 40, F_S, C_TEXT, C_BG, TR("3. 機台預熱完成後，選擇校準方式", "3. When heated, pick a method"));
+    text(10, 40, F_S, C_TEXT, C_BG, mm ? TR("3. 機台預熱完成後，按開始", "3. When heated, tap Start") : TR("3. 機台預熱完成後，選擇校準方式", "3. When heated, pick a method"));
     char v[48];
     const bool hot = cal_hot();
     const uint16_t soak = cal_soak_left();
@@ -474,22 +515,43 @@ namespace qqs {
     else strcpy(v, TR("到溫了", "Ready, tap a method"));
     text(10, 68, F_M, hot && !soak ? C_OK : C_WARN, C_BG, v);
 
+    if (mm) {                                   // v3.2.44: no method to pick, every grid point
+      sprintf_P(v, TR("%u 點，約 %u 分鐘", "%u points, about %u min"), mm_n, unsigned((mm_n * 35 + 59) / 60));   // drawn with F_M
+      text_c(0, 146, TFT_WIDTH, F_M, C_TEXT, C_BG, v);
+    }
+    else {
     Btn m4; m4.label = TR("13 點", "13 points"); m4.sub = TR("建議", "Suggested"); if (cal_n == 13) { m4.fg = C_ACCENT; m4.border = C_ACCENT; }
     button(4, 136, 154, 44, m4, cal_mode13);
     Btn m7; m7.label = TR("19 點", "19 points"); m7.sub = TR("更準", "Finer, slower"); if (cal_n == 19) { m7.fg = C_ACCENT; m7.border = C_ACCENT; }
     button(162, 136, 154, 44, m7, cal_mode19);
+    }
     Btn s; s.icon = &qqs_i18_player_play; s.label = TR("開始", "Start"); s.fg = C_ACCENT; s.border = C_ACCENT; s.enabled = hot && !soak && !job_active();
     button(4, 186, 312, 50, s, cal_start);
   }
 
   void go_cal() {
     if (job_active()) { ui.set_status(TR("列印中不能校準", "Not while printing")); redraw(); return; }
+    mm = false;
     cal_noz0 = thermalManager.degTargetHotend(0);
     cal_bed0 = thermalManager.degTargetBed();
     if (cal_noz0 < 140) thermalManager.setTargetHotend(140, 0);
     if (cal_bed0 < 70) thermalManager.setTargetBed(70);
     cal_hot_ms = 0;
     ui.goto_screen(cal_prep_screen);
+  }
+
+  // v3.2.44: manual mesh, from the mesh page
+  void go_mm() {
+    if (job_active()) { ui.set_status(TR("列印中不能建立網格", "Not while printing")); redraw(); return; }
+    mm = true;
+    mm_build_order();
+    GRID_LOOP(i, j) mm_z[i][j] = NAN;
+    ui.goto_screen(cal_prep_screen);            // first: the mesh page blocks hotend heat (the probe sits over the nozzle)
+    cal_noz0 = thermalManager.degTargetHotend(0);
+    cal_bed0 = thermalManager.degTargetBed();
+    if (cal_noz0 < 140) thermalManager.setTargetHotend(140, 0);
+    if (cal_bed0 < 70) thermalManager.setTargetBed(70);
+    cal_hot_ms = 0;
   }
 
   // ---- Point ----
@@ -522,23 +584,34 @@ namespace qqs {
     if (!cal_idx || !cal_settled_here()) return;
     cal_idx--;
     cal_prev = NAN;
-    cal_goto_point(cal_pt(), cal_z[cal_pt()] + 0.5f);   // come back a little above the last value
+    pt_goto((mm ? mm_cell(cal_idx) : cal_z[cal_pt()]) + 0.5f);   // come back a little above the last value
     redraw();
   }
   static void cal_rehome() {
     if (!cal_settled_here()) return;
-    char cmd[40], a[16];
-    sprintf_P(cmd, PSTR("M2006 R%u Z%s"), cal_pt(), f2(a, cal_cur));
+    char cmd[64], a[16], b[16], c[16];
+    if (mm) sprintf_P(cmd, PSTR("M2006 R0 X%s Y%s Z%s"), f2(b, mm_x(cal_idx)), f2(c, mm_y(cal_idx)), f2(a, cal_cur));
+    else    sprintf_P(cmd, PSTR("M2006 R%u Z%s"), cal_pt(), f2(a, cal_cur));
     if (run(cmd)) { cal_prev = cal_cur; ui.set_status(TR("重新歸零後回到同一點…", "Re-homing, back to this point…")); }
     redraw();
   }
   static void cal_point_done() {
     if (!cal_settled_here()) return;
-    cal_z[cal_pt()] = cal_cur;
+    if (mm) mm_cell(cal_idx) = cal_cur; else cal_z[cal_pt()] = cal_cur;
     cal_prev = NAN;
-    if (++cal_idx < cal_n) {
-      cal_goto_point(cal_pt(), 1.5f);
+    if (++cal_idx < pt_count()) {
+      // manual mesh: neighbours are close, start 0.4 above this one instead of at 1.5 (49 points)
+      pt_goto(mm ? cal_cur + 0.4f : 1.5f);
       redraw();
+      return;
+    }
+    if (mm) {                                   // v3.2.44: all grid points: mesh, leave the frame, leveling on
+      cal_idx = mm_n - 1;
+      char h[32], cmd[80];
+      sprintf_P(cmd, PSTR("M2006 Z5\nM2006 W\nM2006 S0\nM420 S1\n%s"), cal_heat_back(h));
+      if (!run(cmd)) return;
+      ui.set_status(TR("手動網格完成，確認後按「存檔」", "Mesh done, check, then Save"));
+      go_mesh();
       return;
     }
     // All points measured
@@ -569,7 +642,7 @@ namespace qqs {
     touch.clear();
     char t[40], v[48], a[16], b[16];
     char nm[12];
-    sprintf_P(t, TR("第 %u/%u 點：%s", "Point %u/%u: %s"), cal_idx + 1, cal_n, cal_name(nm, cal_pt()));
+    sprintf_P(t, TR("第 %u/%u 點：%s", "Point %u/%u: %s"), cal_idx + 1, pt_count(), cal_name(nm, mm ? cal_idx : cal_pt()));
     header(t, cal_point_back);
 
     const bool busy = !cal_settled_here();
@@ -581,6 +654,7 @@ namespace qqs {
       sprintf_P(v, TR("重新歸零前 %s　這點兩次相差 %s", "Before re-home %s  diff %s"), f2(a, cal_prev), s2(b, cal_cur - cal_prev));
       text_c(0, 68, TFT_WIDTH, F_S, ABS(cal_cur - cal_prev) > 0.03f ? C_WARN : C_MUTED, C_BG, v);
     }
+    else if (mm) text_c(0, 68, TFT_WIDTH, F_S, C_DIM, C_BG, TR("手動網格", "Manual mesh"));
     else {
       sprintf_P(v, TR("第 %u 輪", "Round %u"), cal_round);
       text_c(0, 68, TFT_WIDTH, F_S, C_DIM, C_BG, v);

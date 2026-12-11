@@ -12,6 +12,8 @@
  *   M2006 Z<z>            Move to Z (>= -2). Going up with "one-way approach" on: overshoot 0.2 and come down.
  *   M2006 R<i> Z<z>       Re-home, back to point i at z+1, then slowly down to z.
  *   M2006 A               Apply qqs::cal_res (H, endstop adjustments, radius), then G28.
+ *   M2006 X<x> Y<y> Z<z>  v3.2.44: go to x, y (Z5 travel), then down to z. With R: re-home, come back to x, y.
+ *   M2006 W               v3.2.44: build the bilinear mesh from qqs::mm_z (manual mesh); on with M2006 S0.
  *
  * v3.3 probe tools (probe = FIX_MOUNTED + PAUSE_BEFORE_DEPLOY_STOW: the QQS wait screen asks to put it on / take it off).
  * Everything that measures heights runs in the calibration frame (layer offset out of H), so the first-layer
@@ -60,6 +62,12 @@ namespace qqs {
   // z[k]: where the paper dragged at point idx[k] (calibration frame). Starts from the current M665/M666.
   // Solves H, M666 X/Y, R and the X/Y tower angles (Z's angle and M666 Z held), v3.2.27.
   bool cal_solve(const float z[], const uint8_t idx[], const uint8_t n);
+
+  // ---- v3.2.44 manual (paper) mesh ----
+  // The UI fills mm_z[i][j] (paper Z at bilinear grid point i, j, calibration frame; NAN = not measured,
+  // e.g. out of reach), then M2006 W turns it into the mesh (extrapolating the rest) and leveling goes on
+  // with M2006 S0.
+  extern float mm_z[GRID_MAX_POINTS_X][GRID_MAX_POINTS_Y];
 
   // ---- v3.3 probe tools (M2007) ----
   #define PRB_MAX 10

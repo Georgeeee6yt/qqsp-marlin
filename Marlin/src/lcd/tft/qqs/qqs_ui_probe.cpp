@@ -787,14 +787,17 @@ namespace qqs {
       text_c(0, 132, TFT_WIDTH, F_S, planner.leveling_active ? C_OK : C_WARN, C_BG, v);
     }
 
+    // v3.2.44: four buttons (manual mesh added), 75 px each
     const bool en = can_start();
-    Btn b; b.icon = &qqs_i18_grid_dots; b.label = TR("建立網格", "Build Mesh"); b.enabled = en;
-    if (!en && !pj.running) { b.icon = nullptr; b.sub = !qqs_settings.probe_installed ? TR("沒有設定探頭", "No probe set") : TR("噴嘴降溫中", "Nozzle cooling"); }
-    button(4, 186, 101, 50, b, me_build);
-    Btn t; t.icon = &qqs_i18_toggle_right; t.label = planner.leveling_active ? TR("關閉網格", "Mesh Off") : TR("使用網格", "Use Mesh"); t.enabled = bedlevel.has_mesh() && !job_active();
-    button(110, 186, 101, 50, t, me_toggle);
+    Btn b; b.icon = &qqs_i18_grid_dots; b.label = TR("建立網格", "Probe"); b.enabled = en;
+    if (!en && !pj.running) { b.icon = nullptr; b.sub = !qqs_settings.probe_installed ? TR("沒有探頭", "No probe") : TR("降溫中", "Cooling"); }
+    button(4, 186, 75, 50, b, me_build);
+    Btn m; m.icon = &qqs_i18_grid_dots; m.label = TR("手動網格", "Manual"); m.enabled = !job_active() && !pj.running;
+    button(83, 186, 75, 50, m, go_mm);
+    Btn t; t.icon = &qqs_i18_toggle_right; t.label = planner.leveling_active ? TR("關閉網格", "Mesh Off") : TR("使用網格", "Mesh On"); t.enabled = bedlevel.has_mesh() && !job_active();
+    button(162, 186, 75, 50, t, me_toggle);
     Btn s; s.icon = &qqs_i18_device_floppy; s.label = TR("存檔", "Save"); s.enabled = bedlevel.has_mesh() && !job_active();
-    button(216, 186, 100, 50, s, me_save);
+    button(241, 186, 75, 50, s, me_save);
   }
 
   void go_mesh() {

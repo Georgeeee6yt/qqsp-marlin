@@ -340,13 +340,29 @@ static void cal_make_mesh() {
 
 // Travel at Z5 (coming down from the top after G28 at the centre first: the towers' points
 // aren't reachable up there), then down to z.
-static void go_point(const uint8_t i, const float z, const float approach_fr) {
+static void go_xy(const float x, const float y, const float z, const float approach_fr) {
   constexpr float travel = 5;
   if (current_position.z > travel + 0.01f) do_blocking_move_to_z(travel, 50);
   else if (current_position.z < travel)    do_blocking_move_to_z(travel, 10);
-  do_blocking_move_to_xy(cal_pts[i][0], cal_pts[i][1], 80);
+  do_blocking_move_to_xy(x, y, 80);
   do_blocking_move_to_z(z, approach_fr);
 }
+static void go_point(const uint8_t i, const float z, const float approach_fr) { go_xy(cal_pts[i][0], cal_pts[i][1], z, approach_fr); }
+
+#if ENABLED(AUTO_BED_LEVELING_BILINEAR)
+namespace qqs { float mm_z[GRID_MAX_POINTS_X][GRID_MAX_POINTS_Y]; }
+// M2006 W (v3.2.44): the manual mesh. Same grid as G29 on this delta; the cells the UI left NAN are extrapolated
+// from the measured ones, like G29 does with the points out of the probe's reach.
+static void mm_make_mesh() {
+  constexpr float lim = DELTA_PRINTABLE_RADIUS - (PROBING_MARGIN);
+  const xy_pos_t spacing = { 2 * lim / (GRID_MAX_POINTS_X - 1), 2 * lim / (GRID_MAX_POINTS_Y - 1) }, start = { -lim, -lim };
+  bedlevel.set_grid(spacing, start);
+  GRID_LOOP(x, y) bedlevel.z_values[x][y] = qqs::mm_z[x][y];
+  bedlevel.extrapolate_unprobed_bed_level();
+  bedlevel.refresh_bed_level();
+  cal_lev_was = true;                            // cal_frame(false) turns it on
+}
+#endif
 
 static void bed_back();   // v3.2.40, M2007 section
 
@@ -376,18 +392,29 @@ void qqs_M2006() {
 
   if (parser.seen_test('B')) { bed_back(); return; }   // v3.2.40: probe height done (the bed the job raised)
 
+  if (parser.seen_test('W')) {                  // v3.2.44: manual mesh from qqs::mm_z (before M2006 S0)
+    TERN_(AUTO_BED_LEVELING_BILINEAR, mm_make_mesh());
+    return;
+  }
+
   if (!all_axes_homed()) gcode.process_subcommands_now(F("G28"));
   // v3.2.40 F: probe height paper step, which starts a probe length up and may need well below Z0 (wrong H)
   const float z = parser.seenval('Z') ? _MAX(parser.seen_test('F') ? -40.0f : -2.0f, parser.value_float()) : 1.5f;
+
+  // v3.2.44: X and Y given = a free point (manual mesh) instead of calibration point P / R <i>
+  const bool xy = parser.seenval('X') && parser.seenval('Y');
+  const float px = xy ? parser.floatval('X') : 0, py = xy ? parser.floatval('Y') : 0;
 
   if (parser.seenval('R')) {                    // re-home and come back to the same height
     const uint8_t i = _MIN(parser.value_byte(), CAL_MAX_PTS - 1);
     do_blocking_move_to_z(_MAX(current_position.z, 5.0f), 10);
     gcode.process_subcommands_now(F("G28"));
-    go_point(i, z + 1, 10);
+    if (xy) go_xy(px, py, z + 1, 10); else go_point(i, z + 1, 10);
     do_blocking_move_to_z(z, 1);
     return;
   }
+
+  if (xy) { go_xy(px, py, z, 10); return; }     // go to a free point
 
   if (parser.seenval('P')) {                    // go to a point
     go_point(_MIN(parser.value_byte(), CAL_MAX_PTS - 1), z, 10);
