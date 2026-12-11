@@ -366,7 +366,10 @@ FORCE_INLINE void probe_specific_action(const bool deploy) {
     TERN_(PREHEAT_BEFORE_PROBING, if (deploy) probe.preheat_for_probing(0, PROBING_BED_TEMP, true));
 
     FSTR_P const ds_str = deploy ? GET_TEXT_F(MSG_MANUAL_DEPLOY) : GET_TEXT_F(MSG_MANUAL_STOW);
-    ui.return_to_status();       // To display the new status message
+    // QQS-Pro v3.2.40: no return_to_status: it threw away the probe job screen, so after "Continue" on the
+    // take-it-off prompt the UI sat on the home screen (probe height never reached its paper step, one-tap / Delta
+    // cal never showed their result page). The QQS wait screen remembers the screen under it and goes back.
+    TERN(QQS_UI,, ui.return_to_status());       // To display the new status message
     ui.set_status(ds_str, 99);
     SERIAL_ECHOLNF(deploy ? GET_EN_TEXT_F(MSG_MANUAL_DEPLOY) : GET_EN_TEXT_F(MSG_MANUAL_STOW));
 

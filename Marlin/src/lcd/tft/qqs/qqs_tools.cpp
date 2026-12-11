@@ -17,6 +17,7 @@
 #include "../../../gcode/gcode.h"
 #include "../../../gcode/parser.h"
 #include "../../../module/probe.h"
+#include "../../../module/temperature.h"
 #include "../../../MarlinCore.h"
 #if HAS_BUZZER
   #include "../../../libs/buzzer.h"
@@ -347,6 +348,8 @@ static void go_point(const uint8_t i, const float z, const float approach_fr) {
   do_blocking_move_to_z(z, approach_fr);
 }
 
+static void bed_back();   // v3.2.40, M2007 section
+
 void qqs_M2006() {
   planner.synchronize();
 
@@ -371,8 +374,11 @@ void qqs_M2006() {
     return;
   }
 
+  if (parser.seen_test('B')) { bed_back(); return; }   // v3.2.40: probe height done (the bed the job raised)
+
   if (!all_axes_homed()) gcode.process_subcommands_now(F("G28"));
-  const float z = parser.seenval('Z') ? _MAX(-2.0f, parser.value_float()) : 1.5f;
+  // v3.2.40 F: probe height paper step, which starts a probe length up and may need well below Z0 (wrong H)
+  const float z = parser.seenval('Z') ? _MAX(parser.seen_test('F') ? -40.0f : -2.0f, parser.value_float()) : 1.5f;
 
   if (parser.seenval('R')) {                    // re-home and come back to the same height
     const uint8_t i = _MIN(parser.value_byte(), CAL_MAX_PTS - 1);
@@ -427,8 +433,14 @@ void qqs_g29_done(const uint8_t ix, const uint8_t iy) {
 static void pj_begin(const char kind) {
   pj.kind = kind; pj.ok = false; pj.done = false; pj.running = true;
   pj.start_ms = millis(); pj.end_ms = 0;
+  pj.gate = ProbeJob::GATE_OK; pj.bed0 = -1; pj.soak_s = 0;
+}
+// v3.2.40: the bed back to its target from before the job ('P' that worked: after the paper step, M2006 B)
+static void bed_back() {
+  if (pj.bed0 >= 0) { thermalManager.setTargetBed(pj.bed0); pj.bed0 = -1; }
 }
 static void pj_end(const bool ok) {
+  if (pj.kind != 'P' || !ok) bed_back();
   pj.ok = ok; pj.running = false; pj.done = true; pj.end_ms = millis();
 }
 
@@ -455,6 +467,9 @@ static bool do_g33(const uint8_t pts) {
 static bool do_g29() {
   cal_frame(true);
   gcode.process_subcommands_now(F("G28\nG29"));
+  // v3.2.40: cal_frame(false) puts back the leveling state from before; after a G33 (it clears the mesh) or with
+  // no mesh that was "off", which switched the mesh G29 had just made off again. A new mesh is meant to be used.
+  cal_lev_was = bedlevel.has_mesh();
   cal_frame(false);
   return bedlevel.has_mesh() && planner.leveling_active;
 }
@@ -496,6 +511,21 @@ static void tap_lift() {
 #define GATE_MAX    0.04f
 static uint8_t probe_gate(const bool check) {
   pj.abort = false; pj.chk = NAN; pj.answer = 0;
+  // v3.2.40: the bed as for printing before anything is measured (a cold bed has another shape), then the
+  // calibration soak (機器參數). The nozzle stays off (probe tools: hotend cooling, Temperature asks qqs).
+  pj.stage = ProbeJob::AS_HEAT;
+  if (thermalManager.degTargetBed() < QQS_PROBE_BED) {
+    pj.bed0 = thermalManager.degTargetBed();
+    thermalManager.setTargetBed(QQS_PROBE_BED);
+  }
+  {
+    KEEPALIVE_STATE(NOT_BUSY);
+    while (thermalManager.degBed() < thermalManager.degTargetBed() - 1 && !pj.abort) idle();
+    const millis_t end = millis() + uint32_t(qqs_settings.soak_minutes) * 60000UL;
+    while (PENDING(millis(), end) && !pj.abort) { pj.soak_s = (end - millis()) / 1000 + 1; idle(); }
+    pj.soak_s = 0;
+  }
+  if (pj.abort) return ProbeJob::GATE_CANCEL;
   pj.stage = ProbeJob::AS_HOME;
   gcode.process_subcommands_now(F("G28"));
   do_blocking_move_to_xy(0, 0, 80);
@@ -588,13 +618,17 @@ void qqs_M2007() {
     cal_frame(true);
     gcode.process_subcommands_now(F("G28"));
     pj.measured = probe.probe_at_point(0, 0, PROBE_PT_RAISE, 0, true, false);
+    // v3.2.40: where the nozzle was when the probe touched: the bed is one real probe length below it, whatever
+    // M851 and H say now, so the paper step starts there and goes down (it used to go to Z1: 5 mm of wrong
+    // M851 or H put that into the bed, or out of the -2..+5 range)
+    pj.trig_z = pj.measured - probe.offset.z;
     probe_off();
     pj.stage = ProbeJob::AS_WORK;
     const bool ok = !isnan(pj.measured);
     if (ok) {
-      do_blocking_move_to_z(_MAX(current_position.z, 5.0f), 10);
+      do_blocking_move_to_z(_MAX(current_position.z, pj.trig_z), 10);
       do_blocking_move_to_xy(0, 0, 80);
-      do_blocking_move_to_z(1.0f, 5);          // paper test starts 1 mm above the centre
+      do_blocking_move_to_z(pj.trig_z, 5);
     }
     pj_end(ok);
     return;

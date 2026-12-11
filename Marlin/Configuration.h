@@ -141,7 +141,7 @@
 
 // QQS-Pro v3: own Traditional Chinese touch UI (Marlin/src/lcd/tft/qqs, assets from qqs_tools/gen_assets.py)
 #define QQS_UI
-#define QQS_FW_VERSION "v3.2.39"
+#define QQS_FW_VERSION "v3.2.40"
 // v3.2.39: one source, two bins. release.sh builds the A4988 one with -DQQS_DRIVER_A4988 (pulse timing and the
 // XYZ / E direction are compile-time); at power-up the motor direction test picks the bin (qqs_ui_drv.cpp).
 //#define QQS_DRIVER_A4988

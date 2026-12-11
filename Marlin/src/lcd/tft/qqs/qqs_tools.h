@@ -69,6 +69,7 @@ namespace qqs {
     uint8_t n, i;                 // repeatability: samples asked / taken
     float z[PRB_MAX];             // repeatability samples (mm)
     float measured;               // 'P': centre height the probe reports (calibration frame)
+    float trig_z;                 // 'P' v3.2.40: nozzle Z when the probe triggered (calibration frame): safe start for the paper
     millis_t start_ms, end_ms;
     // 'C': values before (actual frame) and after, for the result page and M2007 U
     float oldH, oldR, old_adj[3], old_ang[3], newH, newR, new_adj[3], new_ang[3];
@@ -76,7 +77,10 @@ namespace qqs {
     // Every probe job starts with the probe gate (v3.2.18): home, the probe goes on, a tap, up 5 mm, 5 s
     // countdown, 5 probes at the centre (range <= 0.02 go, <= 0.04 ask, more: stop). Then the work:
     // 'A' G33 + G29, the others AS_WORK. Stage for the UI, countdown, cancel request, results of the parts.
-    enum : uint8_t { AS_HOME, AS_WAIT, AS_COUNT, AS_CHECK, AS_ASK, AS_G33, AS_G29, AS_STOW, AS_DONE, AS_WORK } ;
+    // v3.2.40: AS_HEAT first (the bed to QQS_PROBE_BED, then the calibration soak) so it counts as step 0
+    enum : uint8_t { AS_HEAT, AS_HOME, AS_WAIT, AS_COUNT, AS_CHECK, AS_ASK, AS_G33, AS_G29, AS_STOW, AS_DONE, AS_WORK } ;
+    int16_t bed0;                         // v3.2.40: bed target before the job raised it (-1: not raised), put back at the end
+    uint16_t soak_s;                      // v3.2.40: AS_HEAT soak seconds left (0 while still heating)
     volatile uint8_t stage, count;
     volatile bool abort;
     volatile int8_t answer;               // AS_ASK: 0 waiting, 1 go on, 2 stop
@@ -87,6 +91,7 @@ namespace qqs {
     char sd[12];                  // 'C': "0.012" from G33's status line, "" if it did not finish
   };
   extern ProbeJob pj;
+  #define QQS_PROBE_BED 70                // v3.2.40: bed for every probe job (as the manual calibration), degC
 
   // ---- G29 progress for the mesh picture (filled by G29 through the qqs_g29_* hooks) ----
   struct MeshProgress {

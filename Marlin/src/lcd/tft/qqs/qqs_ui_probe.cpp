@@ -138,7 +138,7 @@ namespace qqs {
   static int8_t pa_seq = -1;                      // position in the sight sequence, -1 = idle
   static uint8_t pa_tick = 0;
 
-  static bool job_pic() { return pj.stage != ProbeJob::AS_WAIT && pj.stage != ProbeJob::AS_COUNT && pj.stage != ProbeJob::AS_ASK; }
+  static bool job_pic() { return pj.stage != ProbeJob::AS_HEAT && pj.stage != ProbeJob::AS_WAIT && pj.stage != ProbeJob::AS_COUNT && pj.stage != ProbeJob::AS_ASK; }
   static bool job_mesh() { return mp.nx && (pj.kind == 'M' || (pj.kind == 'A' && pj.stage == ProbeJob::AS_G29)); }
 
   static void mmss(char *o, const uint32_t s) { sprintf_P(o, PSTR("%lu:%02lu"), (unsigned long)(s / 60) % 1000, (unsigned long)(s % 60)); }
@@ -151,6 +151,8 @@ namespace qqs {
       sprintf_P(v, TR("網格第 %u/%u 點", "Mesh point %u/%u"), k, mp.total);   // drawn with F_L
       return;
     }
+    // v3.2.40: after "Stop" / "Cancel" the job homes before it ends: say so, not the next step it will not do
+    if (pj.gate != ProbeJob::GATE_OK) { strcpy_P(v, TR("已停止，歸零中…", "Stopped, homing…")); return; }   // drawn with F_L
     if (pj.stage == ProbeJob::AS_HOME) { strcpy_P(v, TR("歸零、下降 20 mm…", "Homing, down 20 mm…")); return; }   // drawn with F_L
     if (pj.stage == ProbeJob::AS_CHECK) { sprintf_P(v, TR("確認探頭 第 %u/%u 次", "Probe check %u/%u"), _MIN(pj.i + 1, GATE_N), GATE_N); return; }   // drawn with F_L
     if (pj.kind == 'A') {
@@ -278,7 +280,7 @@ namespace qqs {
       if (pj.gate == ProbeJob::GATE_FAIL) { ui.goto_screen(gate_fail_screen); return; }
       if (pj.gate != ProbeJob::GATE_OK) { ui.set_status(pj.gate == ProbeJob::GATE_STOP ? TR("已停止", "Stopped") : TR("已取消", "Cancelled")); go_probe(); return; }
       switch (pj.kind) {
-        case 'P': if (pj.ok) { ph_z = 1.0f; ui.goto_screen(ph_paper_screen); } else ui.goto_screen(ph_fail_screen); return;
+        case 'P': if (pj.ok) { ph_z = pj.trig_z; ui.goto_screen(ph_paper_screen); } else ui.goto_screen(ph_fail_screen); return;
         case 'R': ui.goto_screen(rp_result_screen); return;
         case 'C': ui.goto_screen(dc_result_screen); return;
         case 'A': ui.goto_screen(au_result_screen); return;
@@ -300,8 +302,15 @@ namespace qqs {
       ask_box(TR("探頭一致性偏大", "Probe repeatability poor"), l1, TR("可能沒裝穩。要繼續嗎？", "Probe may be loose. Continue?"), no, gate_stop, yes, gate_go);
       return;
     }
-    if (!job_pic()) {                         // waiting for the tap / counting down
-      if (pj.stage == ProbeJob::AS_WAIT) {
+    if (!job_pic()) {                         // heating / waiting for the tap / counting down
+      if (pj.stage == ProbeJob::AS_HEAT) {    // v3.2.40
+        text_c(0, 24, TFT_WIDTH, F_L, C_ACCENT, C_BG, pj.soak_s ? TR("熱床穩定中", "Bed soaking") : TR("熱床加熱中", "Bed heating"));
+        if (pj.soak_s) sprintf_P(v, TR("還要 %u:%02u", "%u:%02u left"), unsigned(pj.soak_s / 60), unsigned(pj.soak_s % 60));   // drawn with F_M
+        else sprintf_P(v, PSTR("%d / %d°"), int(thermalManager.degBed()), int(thermalManager.degTargetBed()));
+        text_c(0, 72, TFT_WIDTH, F_M, C_TEXT, C_BG, v);
+        text_c(0, 104, TFT_WIDTH, F_S, C_MUTED, C_BG, TR("熱床要跟列印時一樣熱，量出來才準。", "The bed is measured hot, as when printing."));
+      }
+      else if (pj.stage == ProbeJob::AS_WAIT) {
         text_c(0, 24, TFT_WIDTH, F_L, C_ACCENT, C_BG, TR("請裝上探頭", "Fit the probe"));
         text_c(0, 72, TFT_WIDTH, F_M, C_TEXT, C_BG, TR("裝好後用手按一下探頭", "Then press the probe once by hand"));
         text_c(0, 104, TFT_WIDTH, F_S, C_MUTED, C_BG, TR("按下後噴頭會往上 5 mm，再倒數 5 秒開始。", "Nozzle goes up 5 mm, then a 5 s countdown."));
@@ -400,7 +409,7 @@ namespace qqs {
     Btn au; au.icon = &qqs_i18_player_play; au.label = TR("一鍵校準＋網格", "One-Tap Cal + Mesh"); au.fg = C_ACCENT; au.border = C_ACCENT;
     au.enabled = nozzle_cool() && !job_active() && !pj.running;
     button(4, 184, 207, 52, au, go_auto);
-    Btn m; m.icon = &qqs_i18_grid_dots; m.label = TR("自動網格", "Mesh");
+    Btn m; m.icon = &qqs_i18_grid_dots; m.label = TR("檢視網格", "View Mesh");   // v3.2.40: it only opens the mesh page
     button(216, 184, 100, 52, m, go_mesh);
   }
 
@@ -426,11 +435,11 @@ namespace qqs {
     header(TR("探頭高度", "Probe Z"), go_probe);
     canvas(0, HEADER_H, TFT_WIDTH, 146, C_BG);
     char v[48], a[16];
-    text(10, 4,  F_S, C_WARN, C_BG, TR("先做過手動校準：中心的 Z0 要準。", "Do Manual Cal first: center Z0 must be right."));
+    text(10, 4,  F_S, C_MUTED, C_BG, TR("目前的探頭偏移或高度不準也能用。", "Works even if the probe offset is off."));
     text(10, 26, F_S, C_TEXT, C_BG, TR("1. 按「開始」：歸零後請裝上探頭、按一下。", "1. Tap Start: homes; fit the probe, press it."));
     text(10, 44, F_S, C_TEXT, C_BG, TR("2. 量 5 次確認探頭裝穩，再量中心；取下探頭。", "2. 5 probes check it, then center; remove it."));
-    text(10, 62, F_S, C_TEXT, C_BG, TR("3. 噴嘴停在中心上方 1 mm，", "3. Nozzle stops 1 mm over center;"));
-    text(10, 80, F_S, C_TEXT, C_BG, TR("    用紙片調到拉紙有一點阻力，按「好了」。", "    paper drags a little, tap Done."));
+    text(10, 62, F_S, C_TEXT, C_BG, TR("3. 噴嘴回到探頭碰床時的高度，", "3. Nozzle goes back to the probe-touch height;"));
+    text(10, 80, F_S, C_TEXT, C_BG, TR("    往下降到拉紙有一點阻力，按「好了」。", "    lower until paper drags, tap Done."));
     sprintf_P(v, TR("目前 M851 Z　%s", "Now M851 Z  %s"), f2(a, probe.offset.z));
     text(10, 108, F_S, C_MUTED, C_BG, v);
     if (!nozzle_cool()) hot_line(126);
@@ -439,21 +448,25 @@ namespace qqs {
   }
   static void go_heights() { if (can_start()) ui.goto_screen(ph_intro_screen); }
 
-  static void ph_cancel() { if (run("M2006 S0")) go_probe(); }
+  static void ph_cancel() { if (run("M2006 S0\nM2006 B")) go_probe(); }
 
+  // v3.2.40: from the probe-touch height (one probe length up) down to 40 below Z0 (H may be off too)
   static void ph_adj(const float d) {
-    const float z = constrain(ph_z + d, -2.0f, 5.0f);
+    const float z = constrain(ph_z + d, -40.0f, pj.trig_z + 5.0f);
     char cmd[32], a[16];
-    sprintf_P(cmd, PSTR("M2006 Z%s"), f2(a, z));
+    sprintf_P(cmd, PSTR("M2006 F Z%s"), f2(a, z));
     if (run(cmd)) ph_z = z;
     redraw();
   }
-  static void ph_m50() { ph_adj(-0.5f); }
+  static void ph_m50() { ph_adj(-1.0f); }
   static void ph_m10() { ph_adj(-0.1f); }
   static void ph_m02() { ph_adj(-0.02f); }
   static void ph_p02() { ph_adj(+0.02f); }
   static void ph_p10() { ph_adj(+0.1f); }
-  static void ph_p50() { ph_adj(+0.5f); }
+  static void ph_p50() { ph_adj(+1.0f); }
+  // "Down to 2 mm over the bed": where the probe put the bed + 2. Safe only when the old M851 is roughly right
+  // (a probe 3+ mm shorter than M851 says would put this into the bed): the step buttons are always safe.
+  static void ph_near() { ph_adj(pj.measured + 2.0f - ph_z); }
 
   static float ph_new = 0;
   static void ph_result_screen();
@@ -474,17 +487,19 @@ namespace qqs {
     text_c(0, 0, TFT_WIDTH, F_XL, C_TEXT, C_BG, f2(a, ph_z));
     const bool busy = queue.has_commands_queued() || planner.has_blocks_queued();
     text_c(0, 48, TFT_WIDTH, F_S, busy ? C_WARN : C_MUTED, C_BG, busy ? TR("移動中…", "Moving…") : TR("噴嘴高度 Z：調到拉紙有一點阻力", "Nozzle Z: paper drags a little"));
-    static const char * const lab[6] = { "−0.5", "−0.1", "−0.02", "+0.02", "+0.1", "+0.5" };
+    static const char * const lab[6] = { "−1", "−0.1", "−0.02", "+0.02", "+0.1", "+1" };
     static const screenFunc_t cb[6] = { ph_m50, ph_m10, ph_m02, ph_p02, ph_p10, ph_p50 };
     for (uint8_t i = 0; i < 6; i++) { Btn b_; b_.label = lab[i]; button(4 + i * 53, 124, 49, 50, b_, cb[i]); }
-    Btn c; c.icon = &qqs_i18_x; c.label = TR("放棄", "Quit"); button(4, 180, 154, 56, c, ph_cancel);
+    Btn c; c.icon = &qqs_i18_x; c.label = TR("放棄", "Quit"); button(4, 180, 101, 56, c, ph_cancel);
+    Btn n; n.label = TR("床上 2 mm", "Bed +2"); n.sub = TR("偏移準時用", "if offset OK"); n.enabled = !busy && ph_z > pj.measured + 2.05f;
+    button(110, 180, 101, 56, n, ph_near);
     Btn d; d.icon = &qqs_i18_check; d.label = TR("好了", "Done"); d.fg = C_OK; d.border = C_OK; d.enabled = !busy;
-    button(162, 180, 154, 56, d, ph_done);
+    button(216, 180, 100, 56, d, ph_done);
   }
 
   static void ph_save() {
     char cmd[48], a[16];
-    sprintf_P(cmd, PSTR("M851 Z%s\nM2006 S0\nM500"), f2(a, ph_new));
+    sprintf_P(cmd, PSTR("M851 Z%s\nM2006 S0\nM2006 B\nM500"), f2(a, ph_new));
     if (run(cmd)) { ui.set_status(TR("探頭高度已存", "Probe height saved")); go_probe(); }
   }
 
