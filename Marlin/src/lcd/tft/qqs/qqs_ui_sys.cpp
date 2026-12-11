@@ -332,18 +332,7 @@ namespace qqs {
         lev_done = true;
         if (qqs_leveling_at_boot && leveling_is_valid() && !planner.leveling_active) set_bed_leveling_enabled(true);
       }
-      // v3.2.38: a print that starts with a mesh stored but switched off (an M500 saved it off once and nobody saw it:
-      // days of first-layer Z offset tuning that could never fix the edges). Once per job, after its homing.
-      static bool lev_warned = false;
-      const bool job = printJobOngoing() || card.isFileOpen();
-      if (!job) lev_warned = false;
-      else if (!lev_warned && all_axes_homed() && planner.has_blocks_queued()) {   // moving: the start G-code has run its G28 / M420
-        lev_warned = true;
-        if (leveling_is_valid() && !planner.leveling_active) {
-          ui.set_status(TR("網格沒有開（G-code 送 M420 S1、M500）", "Mesh is off (send M420 S1, M500)"));
-          TERN_(HAS_BUZZER, BUZZ(200, 1500));
-        }
-      }
+      // v3.2.38 "mesh is off" warning: moved to qqs_after_g28() (v3.2.42)
     #endif
     if (!wait_for_user || in_pause_screen() || ui.currentScreen == wait_screen) return;
     #if ENABLED(TOUCH_SCREEN_CALIBRATION)
@@ -506,5 +495,17 @@ namespace qqs {
     qqs::pause_show(message);
   }
 #endif
+
+// v3.2.38 / v3.2.42: a print that homes with a mesh stored but switched off (an M500 saved it off once and nobody
+// saw it: days of first-layer Z offset tuning that could never fix the edges). Called at the end of every G28.
+void qqs_after_g28() {
+  #if HAS_LEVELING
+    if (!(printJobOngoing() || card.isFileOpen())) return;
+    if (leveling_is_valid() && !planner.leveling_active) {
+      ui.set_status(TR("網格沒有開（G-code 送 M420 S1、M500）", "Mesh is off (send M420 S1, M500)"));
+      TERN_(HAS_BUZZER, BUZZ(200, 1500));
+    }
+  #endif
+}
 
 #endif // QQS_UI

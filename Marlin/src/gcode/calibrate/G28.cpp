@@ -587,6 +587,12 @@ void GcodeSuite::G28() {
   TERN_(DELTA_HOME_TO_SAFE_ZONE, do_blocking_move_to_z(delta_clip_start_height));
 
   TERN_(CAN_SET_LEVELING_AFTER_G28, if (leveling_restore_state) set_bed_leveling_enabled());
+  #if ENABLED(QQS_UI)
+    // v3.2.42: the "mesh is off" warning looks here, after the leveling state is back (it used to look at the first
+    // queued move, which is this G28's own safe-zone move with leveling still off inside G28: every print warned)
+    extern void qqs_after_g28();
+    qqs_after_g28();
+  #endif
 
   restore_feedrate_and_scaling();
 
