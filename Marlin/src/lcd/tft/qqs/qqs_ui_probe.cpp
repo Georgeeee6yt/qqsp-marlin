@@ -271,10 +271,11 @@ namespace qqs {
   void job_screen() {
     static millis_t next_ms = 0;
     static uint16_t sig = 0xFFFF;
+    static bool force = true;
     ui.defer_status_screen();
-    {                                         // stage / countdown / map changes redraw at once
-      const uint16_t s = (uint16_t(pj.stage) << 8) | pj.count;
-      if (s != sig) { sig = s; redraw(); }
+    {                                         // stage / countdown / cancel / heat-soak changes redraw at once
+      const uint16_t s = (uint16_t(pj.stage) << 8) | pj.count | (pj.abort ? 0x80 : 0) | (pj.soak_s ? 0x40 : 0);
+      if (s != sig) { sig = s; force = true; redraw(); }
     }
     if (pj.done && !pj.running) {             // finished: go to its result
       if (pj.gate == ProbeJob::GATE_FAIL) { ui.goto_screen(gate_fail_screen); return; }
@@ -289,6 +290,19 @@ namespace qqs {
     }
     // The picture screen refreshes itself from tft_idle; the full redraw is only for changes
     if (!live(next_ms, job_pic() ? 30000 : 1000)) return;
+    // v3.2.40 fix: the text screens (heat / fit / countdown) were redrawn whole every second, so Cancel blinked.
+    // Whole only on a change above; the heat screen just refreshes its number line.
+    if (!job_pic() && !force) {
+      if (pj.stage == ProbeJob::AS_HEAT) {
+        char t[32];
+        if (pj.soak_s) sprintf_P(t, TR("還要 %u:%02u", "%u:%02u left"), unsigned(pj.soak_s / 60), unsigned(pj.soak_s % 60));   // drawn with F_M
+        else sprintf_P(t, PSTR("%d / %d°"), int(thermalManager.degBed()), int(thermalManager.degTargetBed()));
+        canvas(0, HEADER_H + 66, TFT_WIDTH, 32, C_BG);
+        text_c(0, 6, TFT_WIDTH, F_M, C_TEXT, C_BG, t);
+      }
+      return;
+    }
+    force = false;
     touch.clear();
     header(job_title(), job_noback);
     canvas(0, HEADER_H, TFT_WIDTH, TFT_HEIGHT - HEADER_H, C_BG);
