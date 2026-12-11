@@ -515,7 +515,14 @@ G29_TYPE GcodeSuite::G29() {
       }
 
       // Pre-populate local Z values from the stored mesh
-      TERN_(IS_KINEMATIC, COPY(abl.z_values, bedlevel.z_values));
+      #if ENABLED(QQS_UI)
+        // QQS v3.2.43 (issue #1): on a delta the points out of reach are never probed, and
+        // extrapolate_unprobed_bed_level() only fills NaN cells. Copying the stored mesh kept the old
+        // extrapolated edge from the previous G29 on the same grid. Start every cell as "not probed".
+        TERN_(IS_KINEMATIC, GRID_LOOP(x, y) abl.z_values[x][y] = NAN);
+      #else
+        TERN_(IS_KINEMATIC, COPY(abl.z_values, bedlevel.z_values));
+      #endif
 
     #endif // AUTO_BED_LEVELING_BILINEAR
 
