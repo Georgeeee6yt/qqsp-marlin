@@ -141,7 +141,7 @@
 
 // QQS-Pro v3: own Traditional Chinese touch UI (Marlin/src/lcd/tft/qqs, assets from qqs_tools/gen_assets.py)
 #define QQS_UI
-#define QQS_FW_VERSION "v3.2.40"
+#define QQS_FW_VERSION "v3.2.41"
 // v3.2.39: one source, two bins. release.sh builds the A4988 one with -DQQS_DRIVER_A4988 (pulse timing and the
 // XYZ / E direction are compile-time); at power-up the motor direction test picks the bin (qqs_ui_drv.cpp).
 //#define QQS_DRIVER_A4988
@@ -1516,10 +1516,10 @@
 #define PROBING_MARGIN 15
 
 // X and Y axis travel speed (mm/min) between probes
-#define XY_PROBE_FEEDRATE (66*60)
+#define XY_PROBE_FEEDRATE (40*60)   // QQS-Pro v3.2.41: 66 -> 40, the magnetic probe sat loose after the dashes
 
 // Feedrate (mm/min) for the first approach when double-probing (MULTIPLE_PROBING == 2)
-#define Z_PROBE_FEEDRATE_FAST (40*60)
+#define Z_PROBE_FEEDRATE_FAST (20*60)   // QQS-Pro v3.2.41: 40 -> 20 (slow 10 -> 5): gentler on the magnetic mount and 1.4 mm overtravel
 
 // Feedrate (mm/min) for the "accurate" probe of each point
 #define Z_PROBE_FEEDRATE_SLOW (Z_PROBE_FEEDRATE_FAST / 4)
@@ -1587,8 +1587,8 @@
  *     But: `M851 Z+1` with a CLEARANCE of 2  =>  2mm from bed to nozzle.
  */
 #define Z_CLEARANCE_DEPLOY_PROBE   20 // Z Clearance for Deploy/Stow
-#define Z_CLEARANCE_BETWEEN_PROBES 15 // Z Clearance between probe points
-#define Z_CLEARANCE_MULTI_PROBE     5 // Z Clearance between multiple probes
+#define Z_CLEARANCE_BETWEEN_PROBES  4 // Z Clearance between probe points. QQS-Pro v3.2.41: 15 -> 4 (George; bed twist is +-0.3)
+#define Z_CLEARANCE_MULTI_PROBE     3 // Z Clearance between multiple probes. QQS-Pro v3.2.41: 5 -> 3
 //#define Z_AFTER_PROBING         100 // Z position after probing is done
 
 #define Z_PROBE_LOW_POINT          -2 // QQS-Pro v3.2.17: -4 -> -2 (the probe absorbs 1.4 mm overtravel + 2 mm slide). Farthest distance below the trigger-point to go before stopping

@@ -491,15 +491,9 @@ static bool wait_probe_tap() {
 
 // Short quick move up after the tap: Z+5 at 3000 mm/s^2 (limits restored afterwards)
 static void tap_lift() {
-  const float ta = planner.settings.travel_acceleration;
-  uint32_t mx[3];
-  LOOP_ABC(i) { mx[i] = planner.settings.max_acceleration_mm_per_s2[i]; NOLESS(planner.settings.max_acceleration_mm_per_s2[i], 3000UL); }
-  planner.settings.travel_acceleration = 3000;
-  planner.refresh_acceleration_rates();
-  do_blocking_move_to_z(current_position.z + 5, 50);
-  planner.settings.travel_acceleration = ta;
-  LOOP_ABC(i) planner.settings.max_acceleration_mm_per_s2[i] = mx[i];
-  planner.refresh_acceleration_rates();
+  // v3.2.41: no more 3000 mm/s2 / 50 mm/s jolt (it shook the magnetic probe seat right after the tap): the
+  // normal travel acceleration and 20 mm/s still clear the hand in well under a second
+  do_blocking_move_to_z(current_position.z + 5, 20);
 }
 
 // The probe gate (George, v3.2.18): the probe is put on by hand, so first make sure it sits right.
