@@ -153,6 +153,8 @@ namespace qqs {
     }
     // v3.2.40: after "Stop" / "Cancel" the job homes before it ends: say so, not the next step it will not do
     if (pj.gate != ProbeJob::GATE_OK) { strcpy_P(v, TR("已停止，歸零中…", "Stopped, homing…")); return; }   // drawn with F_L
+    // v3.2.45: G33 / G29 run to their end; the cancel takes effect then
+    if (pj.abort) { strcpy_P(v, TR("取消中：量完這一步就停", "Cancelling after this step")); return; }   // drawn with F_L
     if (pj.stage == ProbeJob::AS_HOME) { strcpy_P(v, TR("歸零、下降 20 mm…", "Homing, down 20 mm…")); return; }   // drawn with F_L
     if (pj.stage == ProbeJob::AS_CHECK) { sprintf_P(v, TR("確認探頭 第 %u/%u 次", "Probe check %u/%u"), _MIN(pj.i + 1, GATE_N), GATE_N); return; }   // drawn with F_L
     if (pj.kind == 'A') {
@@ -193,6 +195,13 @@ namespace qqs {
   static void job_panel(const bool blink) {
     constexpr int16_t PX = 160, PW = 160, PH = 120;
     canvas(PX, JA_Y, PW, PH, C_BG);
+    // v3.2.45 (George): after Cancel the step list went all green ("done"), which read as if the job had finished
+    // and saved. Cancelled: no list / map, just what will happen.
+    if (pj.abort) {
+      text_c(0, 30, PW, F_M, C_WARN, C_BG, TR("已取消", "Cancelled"));
+      text_c(0, 58, PW, F_S, C_MUTED, C_BG, TR("會讀回存檔的值", "Saved values reload"));
+      return;
+    }
     if (job_mesh()) {
       const uint8_t nx = mp.nx, ny = mp.ny;
       const int16_t pitch = _MIN(102 / _MAX(nx - 1, 1), 102 / _MAX(ny - 1, 1), 14), d = pitch / 2,
@@ -280,6 +289,12 @@ namespace qqs {
     if (pj.done && !pj.running) {             // finished: go to its result
       if (pj.gate == ProbeJob::GATE_FAIL) { ui.goto_screen(gate_fail_screen); return; }
       if (pj.gate != ProbeJob::GATE_OK) { ui.set_status(pj.gate == ProbeJob::GATE_STOP ? TR("已停止", "Stopped") : TR("已取消", "Cancelled")); go_probe(); return; }
+      // v3.2.45: cancelled during the work: the saved values were read back (M2007 C / M / A)
+      if (pj.abort && (pj.kind == 'C' || pj.kind == 'M' || pj.kind == 'A')) {
+        ui.set_status(TR("已取消，已讀回存檔的值", "Cancelled, saved values reloaded"));
+        if (pj.kind == 'M') go_mesh(); else go_probe();
+        return;
+      }
       switch (pj.kind) {
         case 'P': if (pj.ok) { ph_z = pj.trig_z; ui.goto_screen(ph_paper_screen); } else ui.goto_screen(ph_fail_screen); return;
         case 'R': ui.goto_screen(rp_result_screen); return;
@@ -783,8 +798,11 @@ namespace qqs {
           text_c(X0 + i * CW, Y0 + (GRID_MAX_POINTS_Y - 1 - j) * CH, CW, F_S, c, C_BG, f2s(a, z));
         }
       char r[16];
-      sprintf_P(v, TR("範圍 %s　%s", "Range %s  %s"), f2s(r, hi - lo) + 1, planner.leveling_active ? TR("使用中", "Active") : TR("關閉", "Off"));
-      text_c(0, 132, TFT_WIDTH, F_S, planner.leveling_active ? C_OK : C_WARN, C_BG, v);
+      // v3.2.45: right after the manual mesh the page opens while the finish (leave the frame, home, M420 S1) still
+      // runs, and homing turns leveling off for a while: it read "Off" (and Save then could store it off). Say busy.
+      const bool busy = queue.has_commands_queued();
+      sprintf_P(v, TR("範圍 %s　%s", "Range %s  %s"), f2s(r, hi - lo) + 1, busy ? TR("忙碌中，請稍候", "Busy, please wait") : planner.leveling_active ? TR("使用中", "Active") : TR("關閉", "Off"));
+      text_c(0, 132, TFT_WIDTH, F_S, busy ? C_DIM : planner.leveling_active ? C_OK : C_WARN, C_BG, v);
     }
 
     // v3.2.44: four buttons (manual mesh added), 75 px each
@@ -794,9 +812,10 @@ namespace qqs {
     button(4, 186, 75, 50, b, me_build);
     Btn m; m.icon = &qqs_i18_grid_dots; m.label = TR("手動網格", "Manual"); m.enabled = !job_active() && !pj.running;
     button(83, 186, 75, 50, m, go_mm);
-    Btn t; t.icon = &qqs_i18_toggle_right; t.label = planner.leveling_active ? TR("關閉網格", "Mesh Off") : TR("使用網格", "Mesh On"); t.enabled = bedlevel.has_mesh() && !job_active();
+    const bool qbusy = queue.has_commands_queued();
+    Btn t; t.icon = &qqs_i18_toggle_right; t.label = planner.leveling_active ? TR("關閉網格", "Mesh Off") : TR("使用網格", "Mesh On"); t.enabled = bedlevel.has_mesh() && !job_active() && !qbusy;
     button(162, 186, 75, 50, t, me_toggle);
-    Btn s; s.icon = &qqs_i18_device_floppy; s.label = TR("存檔", "Save"); s.enabled = bedlevel.has_mesh() && !job_active();
+    Btn s; s.icon = &qqs_i18_device_floppy; s.label = TR("存檔", "Save"); s.enabled = bedlevel.has_mesh() && !job_active() && !qbusy;
     button(241, 186, 75, 50, s, me_save);
   }
 

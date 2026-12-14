@@ -37,6 +37,9 @@
 #include "endstops.h"
 #include "stepper.h"
 #include "../lcd/marlinui.h"
+#if ENABLED(QQS_UI)
+  #include "../lcd/tft/qqs/qqs_settings.h"   // TR(), QQS_SERIAL_LOG (v3.2.45)
+#endif
 #include "../MarlinCore.h"
 
 #if HAS_BED_PROBE
@@ -350,10 +353,16 @@ static void qqs_home_towers() {
     if (ABS(to_median[i]) > 1) to_median[i] = 0;                          // nonsense: keep the last touch
   }
   if (worst > QQS_HOME_SPREAD_WARN) {
-    char m[48]; static const char tw[3] = { 'X', 'Y', 'Z' };
-    sprintf_P(m, PSTR("歸零：%c 塔開關不穩 %d.%02d"), tw[worst_i], int(worst), int(worst * 100 + 0.5f) % 100);   // drawn with F_S
+    static const char tw[3] = { 'X', 'Y', 'Z' };
+    // v3.2.45: it is not always the switch (a worn belt, a loose carriage give the same spread); bilingual;
+    // the serial line only in the diagnostic build (a host such as Pronterface shows every line)
+    char m[64];
+    sprintf_P(m, TR("%c 塔歸零不穩 %d.%02d：請排查傳動機構", "%c homing spread %d.%02d: check drive"),
+              tw[worst_i], int(worst), int(worst * 100 + 0.5f) % 100);   // drawn with F_S
     ui.set_status(m);
-    SERIAL_ECHOLNPGM("QQS home: tower ", AS_CHAR(tw[worst_i]), " switch spread ", worst);
+    #if QQS_SERIAL_LOG
+      SERIAL_ECHOLNPGM("QQS home: tower ", AS_CHAR(tw[worst_i]), " switch spread ", worst);
+    #endif
   }
   // M666: each tower ends that far below its switch (Marlin does it per tower in homeaxis)
   float adj[3];

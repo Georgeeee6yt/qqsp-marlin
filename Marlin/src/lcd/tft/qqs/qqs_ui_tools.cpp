@@ -339,7 +339,7 @@ namespace qqs {
       const uint16_t col = r <= 0.02f ? C_OK : (r <= 0.04f ? C_WARN : C_STOP);
       sprintf_P(v, TR("範圍 %s mm", "Range %s mm"), f3(a, r));
       text(70, y, F_M, col, C_BG, v);
-      const char *diag = r <= 0.02f ? TR("穩定", "Stable") : (ABS(d) > 0.6f * r ? TR("一直往同方向偏：檢查固定、皮帶", "Drifts one way: check mounts, belts") : TR("忽高忽低：開關品質或彈跳", "Jumps: switch quality or bounce"));
+      const char *diag = r <= 0.02f ? TR("穩定", "Stable") : (ABS(d) > 0.6f * r ? TR("一直往同方向偏：檢查固定、皮帶", "Drifts one way: check mounts, belts") : TR("忽高忽低：請排查傳動與定位機構", "Jumps: check drive, endstop"));
       text(70, y + 22, F_S, r <= 0.02f ? C_MUTED : col, C_BG, diag);
     }
 
@@ -757,13 +757,18 @@ namespace qqs {
       text(X0, y, F_S, cal_res.resid_max > 0.05f ? C_WARN : C_MUTED, C_BG, v);
       y += 17;
       if (!pass && cal_settled()) {
-        if (cal_res.resid_max > 0.05f) {
-          text(X0, y, F_S, C_OK, C_BG, TR("參數已穩定，剩下是熱床不平：", "Settled; the rest is bed shape:"));
-          text(X0, y + 17, F_S, C_OK, C_BG, TR("存檔時同時做成網格", "saved as a mesh"));
+        // v3.2.45: the leftover is not always the bed (2026-12: a worn Y belt); say what happens, not why
+        if (cal_res.resid_max > 0.1f) {          // two lines left on this page
+          text(X0, y, F_S, C_OK, C_BG, TR("參數已穩定，誤差存成網格", "Settled; leftover -> mesh"));
+          text(X0, y + 17, F_S, C_WARN, C_BG, TR("誤差偏大，請排查傳動機構", "Large: check drive parts"));
+        }
+        else if (cal_res.resid_max > 0.05f) {
+          text(X0, y, F_S, C_OK, C_BG, TR("參數已穩定，剩下的誤差", "Settled; the leftover is"));
+          text(X0, y + 17, F_S, C_OK, C_BG, TR("存檔時做成網格", "saved as a mesh"));
         }
         else text(X0, y, F_S, C_OK, C_BG, TR("參數已穩定，可以存檔", "Settled, ready to save"));
       }
-      else if (cal_fail >= 5) text(X0, y, F_S, C_WARN, C_BG, TR("連續 5 輪過不了：先做一致性測試", "5 rounds failed: run Repeatability"));
+      else if (cal_fail >= 5) text(X0, y, F_S, C_WARN, C_BG, TR("5 輪過不了：請排查傳動與定位機構", "5 rounds failed: check drive parts"));
     }
 
     Btn ab; ab.icon = &qqs_i18_x; ab.label = TR("放棄", "Quit"); button(4, 180, 84, 56, ab, cal_abandon);

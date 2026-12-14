@@ -466,6 +466,13 @@ static void pj_begin(const char kind) {
 static void bed_back() {
   if (pj.bed0 >= 0) { thermalManager.setTargetBed(pj.bed0); pj.bed0 = -1; }
 }
+// v3.2.45: Cancel during G33 / G29 cannot stop them midway; once they end, a cancelled job reads the saved values
+// back (what it changed was only in RAM), so "nothing changed" on the result is true. Then home as before.
+static void work_home() {
+  if (pj.abort) settings.load();
+  gcode.process_subcommands_now(F("G28"));
+}
+
 static void pj_end(const bool ok) {
   if (pj.kind != 'P' || !ok) bed_back();
   pj.ok = ok; pj.running = false; pj.done = true; pj.end_ms = millis();
@@ -663,7 +670,7 @@ void qqs_M2007() {
     pj.stage = ProbeJob::AS_WORK;
     const bool ok = do_g33(pts);
     probe_off();
-    gcode.process_subcommands_now(F("G28"));
+    work_home();
     pj.stage = ProbeJob::AS_DONE;
     pj_end(ok);
     return;
@@ -682,7 +689,7 @@ void qqs_M2007() {
     pj.stage = ProbeJob::AS_WORK;
     const bool ok = do_g29();
     probe_off();
-    gcode.process_subcommands_now(F("G28"));     // leveling stays on (RESTORE_LEVELING_AFTER_G28)
+    work_home();                                 // leveling stays on (RESTORE_LEVELING_AFTER_G28)
     pj.stage = ProbeJob::AS_DONE;
     pj_end(ok);
     return;
@@ -699,13 +706,13 @@ void qqs_M2007() {
       pj.stage = ProbeJob::AS_G33;
       gcode.process_subcommands_now(F("G28"));
       pj.g33_ok = do_g33(pts);
-      if (pj.g33_ok) {                          // G33 ends homed (at the top): G29 starts from there
+      if (pj.g33_ok && !pj.abort) {             // G33 ends homed (at the top): G29 starts from there
         pj.stage = ProbeJob::AS_G29;
         pj.mesh_ok = do_g29();
       }
       probe_off();
     }
-    gcode.process_subcommands_now(F("G28"));
+    work_home();
     pj.stage = ProbeJob::AS_DONE;
     pj_end(go && pj.g33_ok && pj.mesh_ok);
     return;
