@@ -39,7 +39,10 @@ namespace qqs {
   // Save button with its own feedback (pages without a status line)
   void save_feedback(const bool ok);
   void save_feedback_poll();
-  void save_button(const int16_t x, const int16_t y, const int16_t w, const int16_t h, screenFunc_t cb, const bool enabled = true);
+  void save_button(const int16_t x, const int16_t y, const int16_t w, const int16_t h, screenFunc_t cb, const bool enabled = true,
+                   const qqs_bitmap_t *icon = nullptr);
+  void save_queued();                          // v3.2.45: M500 through the queue; save_button shows … then 已存 / 失敗
+  void mesh_note(const char *m);               // v3.2.45: a line on the mesh page for 8 s (it has no status line)
   void sensor_poll();                       // from tft_idle: count endstop edges while the sensor page is open
   void go_term();
   void go_pid();

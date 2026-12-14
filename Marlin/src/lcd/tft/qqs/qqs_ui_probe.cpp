@@ -292,7 +292,8 @@ namespace qqs {
       // v3.2.45: cancelled during the work: the saved values were read back (M2007 C / M / A)
       if (pj.abort && (pj.kind == 'C' || pj.kind == 'M' || pj.kind == 'A')) {
         ui.set_status(TR("已取消，已讀回存檔的值", "Cancelled, saved values reloaded"));
-        if (pj.kind == 'M') go_mesh(); else go_probe();
+        if (pj.kind == 'M') { mesh_note(TR("已取消，已讀回存檔的值", "Cancelled, saved values reloaded")); go_mesh(); }
+        else go_probe();
         return;
       }
       switch (pj.kind) {
@@ -711,7 +712,8 @@ namespace qqs {
   static void go_auto() { ui.goto_screen(au_intro_screen); }
 
   static void au_undo() { if (run("M2007 U")) { ui.set_status(TR("已讀回存檔的值", "Saved values reloaded")); go_probe(); } }
-  static void au_save() { if (run("M500")) { ui.set_status(TR("校準和網格已存", "Calibration and mesh saved")); go_mesh(); } }
+  // v3.2.45: the save is confirmed on the mesh page's Save button (… then 已存), plus a note: no status line there
+  static void au_save() { save_queued(); mesh_note(TR("校準和網格一起存檔，結果看「存檔」鍵", "Saving cal + mesh: see the Save key")); go_mesh(); }
 
   static void au_result_screen() {
     static millis_t next_ms = 0;
@@ -766,12 +768,18 @@ namespace qqs {
 
   static void me_build()  { job_start('M', "M2007 M"); }
   static void me_toggle() { if (run(planner.leveling_active ? "M420 S0" : "M420 S1")) ui.set_status(planner.leveling_active ? TR("網格關閉", "Mesh off") : TR("網格使用中", "Mesh active")); redraw(); }
-  static void me_save()   { if (run("M500")) ui.set_status(TR("網格已存", "Mesh saved")); redraw(); }
+  // v3.2.45 (George: "pressing Save shows nothing"): the mesh page has no status line, so "網格已存" was never seen.
+  // Save now uses the settings pages' button feedback (… while M500 runs, then green 已存 / red 失敗 + beep). It is
+  // M500: everything in RAM is saved (mesh and its on/off, geometry, probe height, ...), not just the mesh.
+  static void me_save()   { save_queued(); }
+  static const char *mn_msg = nullptr; static millis_t mn_ms = 0;
+  void mesh_note(const char *m) { mn_msg = m; mn_ms = millis(); }
 
   static void mesh_screen() {
     static millis_t next_ms = 0;
     ui.defer_status_screen();
     if ((probe_poll() && prb_seen && !pj.running) | cool_tick()) redraw();
+    save_feedback_poll();                         // v3.2.45
     if (!live(next_ms, 2000)) return;
     touch.clear();
     header(TR("自動網格", "Mesh"), go_settings);
@@ -802,7 +810,11 @@ namespace qqs {
       // runs, and homing turns leveling off for a while: it read "Off" (and Save then could store it off). Say busy.
       const bool busy = queue.has_commands_queued();
       sprintf_P(v, TR("範圍 %s　%s", "Range %s  %s"), f2s(r, hi - lo) + 1, busy ? TR("忙碌中，請稍候", "Busy, please wait") : planner.leveling_active ? TR("使用中", "Active") : TR("關閉", "Off"));
-      text_c(0, 132, TFT_WIDTH, F_S, busy ? C_DIM : planner.leveling_active ? C_OK : C_WARN, C_BG, v);
+      // v3.2.45: what just happened (manual mesh done, cancelled, saving) takes the range line for 8 s: the canvas
+      // ends right above the buttons, there is no other line
+      if (mn_msg && ELAPSED(millis(), mn_ms + 8000)) mn_msg = nullptr;
+      if (mn_msg) text_c(0, 132, TFT_WIDTH, F_S, C_OK, C_BG, mn_msg);
+      else text_c(0, 132, TFT_WIDTH, F_S, busy ? C_DIM : planner.leveling_active ? C_OK : C_WARN, C_BG, v);
     }
 
     // v3.2.44: four buttons (manual mesh added), 75 px each
@@ -815,8 +827,7 @@ namespace qqs {
     const bool qbusy = queue.has_commands_queued();
     Btn t; t.icon = &qqs_i18_toggle_right; t.label = planner.leveling_active ? TR("關閉網格", "Mesh Off") : TR("使用網格", "Mesh On"); t.enabled = bedlevel.has_mesh() && !job_active() && !qbusy;
     button(162, 186, 75, 50, t, me_toggle);
-    Btn s; s.icon = &qqs_i18_device_floppy; s.label = TR("存檔", "Save"); s.enabled = bedlevel.has_mesh() && !job_active() && !qbusy;
-    button(241, 186, 75, 50, s, me_save);
+    save_button(241, 186, 75, 50, me_save, bedlevel.has_mesh() && !job_active() && !qbusy, &qqs_i18_device_floppy);
   }
 
   void go_mesh() {

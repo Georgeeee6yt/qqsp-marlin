@@ -610,7 +610,7 @@ namespace qqs {
       char h[32], cmd[80];
       sprintf_P(cmd, PSTR("M2006 Z5\nM2006 W\nM2006 S0\nM420 S1\n%s"), cal_heat_back(h));
       if (!run(cmd)) return;
-      ui.set_status(TR("手動網格完成，確認後按「存檔」", "Mesh done, check, then Save"));
+      mesh_note(TR("手動網格完成，確認後按「存檔」", "Mesh done, check, then Save"));   // v3.2.45: the mesh page has no status line
       go_mesh();
       return;
     }
@@ -798,7 +798,7 @@ namespace qqs {
   // v3.2.31: Save goes through the queue (after anything just injected: M92, M412, ...) and the button waits for
   // M500's own result (settings.save()), instead of reporting "queued" as "saved".
   static bool save_waiting = false; static uint8_t save_seq0; static millis_t save_wait_ms;
-  static void save_queued() {
+  void save_queued() {
     if (!run("M500")) { save_feedback(false); return; }
     save_waiting = true; save_seq0 = qqs_save_seq; save_wait_ms = millis(); redraw();
   }
@@ -807,8 +807,9 @@ namespace qqs {
     else if (save_waiting && ELAPSED(millis(), save_wait_ms + 10000)) { save_waiting = false; save_feedback(false); }
     if (save_fb_ms && ELAPSED(millis(), save_fb_ms + 2000)) { save_fb_ms = 0; redraw(); }
   }
-  void save_button(const int16_t x, const int16_t y, const int16_t w, const int16_t h, screenFunc_t cb, const bool enabled) {
-    Btn b; b.bg = C_BAR; b.enabled = enabled;
+  void save_button(const int16_t x, const int16_t y, const int16_t w, const int16_t h, screenFunc_t cb, const bool enabled,
+                   const qqs_bitmap_t *icon) {
+    Btn b; b.bg = icon ? C_TILE : C_BAR; b.enabled = enabled; b.icon = icon;   // with an icon: a page button, not the header one
     if (save_waiting) { b.label = "…"; b.fg = b.border = C_DIM; b.enabled = false; }
     else if (save_fb_ms) { b.label = save_fb_ok ? TR("已存", "Saved") : TR("失敗", "Failed"); b.fg = b.border = save_fb_ok ? C_OK : C_STOP; }
     else            { b.label = TR("存檔", "Save"); b.fg = b.border = C_ACCENT; }
