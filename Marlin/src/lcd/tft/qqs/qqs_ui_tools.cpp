@@ -112,7 +112,7 @@ namespace qqs {
     if (!live(next_ms, 500)) return;
 
     touch.clear();
-    header(TR("Z 偏移", "Z Offset"), go_settings);
+    header(TR("Z 偏移", "Z Offset"), go_calib);
     canvas(0, HEADER_H, TFT_WIDTH, 92, C_BG);
     char v[24], a[16];
     const float shown = qqs_settings.layer_offset + zo_pending;
@@ -186,17 +186,6 @@ namespace qqs {
   static void sensor_screen();
   static void rep_screen();
 
-  void info_tabs(const uint8_t tab) {
-    canvas(0, HEADER_H, TFT_WIDTH, 32, C_BG);
-    const char * const lab[3] = { TR("機器資訊", "Info"), TR("感測器", "Sensors"), "Wi-Fi" };
-    static const screenFunc_t cb[3] = { go_info, go_sensors, go_wifi };
-    for (uint8_t i = 0; i < 3; i++) {
-      Btn b; b.label = lab[i];
-      if (i == tab) { b.fg = C_ACCENT; b.border = C_ACCENT; }
-      button(4 + i * 104, HEADER_H + 2, 100, 28, b, cb[i]);
-    }
-  }
-
   static uint16_t sn_count[4];
   static bool sn_state[4];
 
@@ -240,12 +229,12 @@ namespace qqs {
     if (!live(next_ms, 1000)) return;
 
     touch.clear();
-    header(TR("機器資訊", "Info"), go_settings);
-    info_tabs(1);
+    header(TR("感測器", "Sensors"), go_checks);   // v3.2.46: under Checks (no Info tabs any more)
+    canvas(0, HEADER_H, TFT_WIDTH, 122, C_BG);     // the tabs' band and the gap under the tiles
 
     const char * const name[4] = { TR("X 塔", "X tower"), TR("Y 塔", "Y tower"), TR("Z 塔", "Z tower"), TR("探頭", "Probe") };
     for (uint8_t i = 0; i < 4; i++) {
-      const int16_t x = 4 + i * 79, y = HEADER_H + 36, w = 75, h = 84;
+      const int16_t x = 4 + i * 79, y = HEADER_H + 20, w = 75, h = 84;
       const bool probe = i == 3, absent = probe && !qqs_settings.probe_installed, on = sn_state[i];
       const uint16_t bg = on && !absent ? QRGB(0x1C, 0x3A, 0x2E) : C_TILE;
       canvas(x, y, w, h, bg);
@@ -273,7 +262,7 @@ namespace qqs {
 
     Btn c; c.icon = &qqs_i18_restore; c.label = TR("次數歸零", "Reset counts");
     button(4, 180, 154, 56, c, sn_clear);
-    Btn t; t.icon = &qqs_i18_chart_line; t.label = TR("一致性測試", "Repeatability"); t.fg = C_ACCENT; t.border = C_ACCENT;
+    Btn t; t.icon = &qqs_i18_chart_line; t.label = TR("一致性測試", "Consistency"); t.fg = C_ACCENT; t.border = C_ACCENT;
     button(162, 180, 154, 56, t, sn_rep);
   }
 
@@ -294,7 +283,13 @@ namespace qqs {
   static void rep_n10()  { qqs_settings.test_count = 10; redraw(); }
   static void rep_start(){ if (run("M2005")) { rep.running = true; rep.done = false; rep.tower = 0; rep.sample = 0; } redraw(); }
   static void rep_stop() { rep.abort = true; redraw(); }
-  static void rep_back() { if (rep.running) return; go_sensors(); }
+  static void rep_back() { if (rep.running) return; go_checks(); }
+
+  static void rep_screen();
+  void go_endstop_rep() {
+    if (job_active()) { ui.set_status(TR("列印中不能測試", "Not while printing")); redraw(); return; }
+    rep.done = false; ui.goto_screen(rep_screen);
+  }
 
   static void rep_screen() {
     static millis_t next_ms = 0;
@@ -302,7 +297,7 @@ namespace qqs {
     if (!live(next_ms, 500)) return;
 
     touch.clear();
-    header(TR("限位一致性測試", "Endstop Repeatability"), rep_back);
+    header(TR("限位一致性測試", "Endstop Consistency"), rep_back);
     canvas(0, HEADER_H, TFT_WIDTH, 144, C_BG);
     char v[64], a[16];
 
@@ -462,7 +457,7 @@ namespace qqs {
   static void cal_prep_back() {
     char h[32];
     if (!run(cal_heat_back(h))) return;
-    if (mm) go_mesh(); else go_settings();
+    if (mm) go_mesh(); else go_calib();
   }
 
   // ---- Prep ----
@@ -1160,7 +1155,7 @@ namespace qqs {
     label(0, TR("擠出機", "Extruder"), f2(a, planner.settings.axis_steps_per_mm[E_AXIS]));
     { Btn b; b.label = TR("步數、方向、測試", "Steps, direction, test"); b.font = &F_S; button(124, y0, 192, 34, b, go_extruder); }
 
-    label(1, TR("一致性測試", "Repeatability"), TR("每塔次數", "Tests per tower"));
+    label(1, TR("一致性測試", "Consistency"), TR("每塔次數", "Tests per tower"));
     { Btn b; b.label = TR("5 次", "5x");  if (qqs_settings.test_count != 10) { b.fg = C_ACCENT; b.border = C_ACCENT; } button(124, y0 + pitch, 94, 34, b, pr_n5); }
     { Btn b; b.label = TR("10 次", "10x"); if (qqs_settings.test_count == 10) { b.fg = C_ACCENT; b.border = C_ACCENT; } button(222, y0 + pitch, 94, 34, b, pr_n10); }
 
@@ -1239,20 +1234,51 @@ namespace qqs {
   static char term_hist[TERM_HIST][TERM_IN + 1];
   static uint8_t term_hist_n = 0, term_hist_pos = 0;
 
+  // v3.2.46: "Status" toggle in the header (off on every entry): off hides the routine replies, like BTT's ACK switch
+  static bool term_show_status = false;
+  static bool term_line_wifi = false;     // some of the line being written went to the Wi-Fi module alone
+  static uint8_t term_prev_len = 0;       // the previous finished line without its " ×n" (0: nothing to merge with)
+  static uint16_t term_rep = 1;
+
   static void term_newline() {
     term_head = (term_head + 1) % TERM_LINES;
     term_log[term_head][0] = '\0';
     term_col = 0;
   }
+  static bool term_starts(const char *l, PGM_P p) { return !strncmp_P(l, p, strlen_P(p)); }
+  // Replies nobody asked for at the screen: the module's polling (M27, M105, M991 …), busy, temperature
+  // and SD auto reports.
+  static bool term_routine(const char *l) {
+    if (term_line_wifi) return true;
+    while (*l == ' ') l++;
+    return term_starts(l, PSTR("busy:")) || term_starts(l, PSTR("echo:busy:")) || term_starts(l, PSTR("T:"))
+        || term_starts(l, PSTR("ok T:")) || term_starts(l, PSTR("SD printing byte")) || term_starts(l, PSTR("Not SD printing"));
+  }
+  static void term_drop_line() { term_log[term_head][0] = '\0'; term_col = 0; }
   static void term_put(const uint8_t c) {
     if (c == '\r') return;
     if (c == '\n') {
-      if (!strcmp_P(term_log[term_head], PSTR("ok"))) { term_log[term_head][0] = '\0'; term_col = 0; return; }   // drop bare "ok"
+      char * const l = term_log[term_head];
+      const bool routine = !term_show_status && term_routine(l);
+      term_line_wifi = false;
+      if (!strcmp_P(l, PSTR("ok")) || routine) { term_drop_line(); return; }   // bare "ok" always
+      // The same line again: the previous one becomes "line ×n"
+      char * const p = term_log[(term_head + TERM_LINES - 1) % TERM_LINES];
+      const uint8_t n = strlen(l);
+      if (term_prev_len && n == term_prev_len && !strncmp(p, l, n)) {
+        char sfx[12]; sprintf_P(sfx, PSTR(" ×%u"), ++term_rep);   // drawn with F_S
+        p[_MIN(n, uint8_t(TERM_COLS - strlen(sfx)))] = '\0';
+        strcat(p, sfx);
+        term_drop_line();
+        term_dirty = true;
+        return;
+      }
+      term_prev_len = n; term_rep = 1;
       term_newline();
       term_dirty = true;
       return;
     }
-    if (term_col >= TERM_COLS) term_newline();
+    if (term_col >= TERM_COLS) { term_newline(); term_prev_len = 0; }
     term_log[term_head][term_col++] = (c < 0x20 || c > 0x7E) ? '?' : char(c);
     term_log[term_head][term_col] = '\0';
     term_dirty = true;
@@ -1320,6 +1346,7 @@ namespace qqs {
   static void tk_alt() { term_alt = !term_alt; redraw(); }
   static void tk_m114() { term_send_str("M114"); }
   static void tk_m500() { term_send_str("M500"); }
+  static void term_status_toggle() { term_show_status = !term_show_status; redraw(); }
   static void term_up()   { if (term_scroll < TERM_LINES - TERM_SHOW - 1) term_scroll += 3; term_dirty = true; }
   static void term_down() { term_scroll = term_scroll > 3 ? term_scroll - 3 : 0; term_dirty = true; }
   static void term_back() {
@@ -1338,6 +1365,9 @@ namespace qqs {
 
     touch.clear();
     header("G-code", term_back);
+    { Btn b; b.label = term_show_status ? TR("狀態 開", "Status ON") : TR("狀態 關", "Status OFF"); b.font = &F_S;
+      if (term_show_status) { b.fg = C_ACCENT; b.border = C_ACCENT; } else b.fg = C_MUTED;
+      button(240, 3, 76, HEADER_H - 7, b, term_status_toggle); }
     term_draw_log();
     touch.add_control(BUTTON, 0, HEADER_H, TFT_WIDTH, (TERM_SHOW * 15 + 4) / 2, (intptr_t)term_up);
     touch.add_control(BUTTON, 0, HEADER_H + (TERM_SHOW * 15 + 4) / 2, TFT_WIDTH, (TERM_SHOW * 15 + 4) / 2, (intptr_t)term_down);
@@ -1369,15 +1399,20 @@ namespace qqs {
 
   void go_term() {
     term_from_home = ui.on_status_screen();
+    term_show_status = false;
     term_open = true;
     term_scroll = 0;
     ui.goto_screen(term_screen);
   }
 
-  void term_capture(const uint8_t c) { if (term_open) term_put(c); }
+  void term_capture(const uint8_t c, const bool wifi_only) {
+    if (!term_open) return;
+    if (wifi_only && c != '\n' && c != '\r') term_line_wifi = true;
+    term_put(c);
+  }
 
 } // namespace qqs
 
-void qqs_term_putc(const uint8_t c) { qqs::term_capture(c); }
+void qqs_term_putc(const uint8_t c, const bool wifi_only) { qqs::term_capture(c, wifi_only); }
 
 #endif // QQS_UI

@@ -37,6 +37,8 @@ namespace qqs {
     static void go_scan();
     static void go_ap();
     static void go_fwm();
+    static bool fwm_from_info = false;        // v3.2.46: opened from the Firmware page: back goes there
+    static void go_fwm_wifi() { fwm_from_info = false; go_fwm(); }
   #endif
 
   // Network name for display: ASCII as is, one '?' per non-ASCII character, "…" when too wide.
@@ -72,12 +74,11 @@ namespace qqs {
     if (!live(next_ms, 1000)) return;
 
     touch.clear();
-    header(TR("機器資訊", "Info"), go_settings);
-    info_tabs(2);
-    canvas(0, HEADER_H + 32, TFT_WIDTH, 92, C_BG);
+    header("Wi-Fi", go_settings);                // v3.2.46: its own settings tile (no Info tabs any more)
+    canvas(0, HEADER_H, TFT_WIDTH, 124, C_BG);
     const qqs_wifi_diag_t &d = qqs_wdiag;
     char v[80], nm[48];
-    int16_t y = 2;
+    int16_t y = 12;
     auto row = [&](const char *label, const char *val, const uint16_t col = C_TEXT) {
       text(6, y, F_S, C_MUTED, C_BG, label);
       text(70, y, F_S, col, C_BG, val);
@@ -122,7 +123,7 @@ namespace qqs {
 
     Btn a; a.icon = &qqs_i18_wifi; a.label = TR("掃描網路", "Scan"); a.fg = C_ACCENT; a.border = C_ACCENT; a.enabled = wifi_ok();
     #ifdef MKS_WIFI
-      constexpr screenFunc_t scan_cb = go_scan, ap_cb = go_ap, fwm_cb = go_fwm;
+      constexpr screenFunc_t scan_cb = go_scan, ap_cb = go_ap, fwm_cb = go_fwm_wifi;
     #else
       constexpr screenFunc_t scan_cb = nullptr, ap_cb = nullptr, fwm_cb = nullptr;
     #endif
@@ -136,6 +137,9 @@ namespace qqs {
   }
 
   void go_wifi() { ui.goto_screen(wifi_screen); }
+  #ifdef MKS_WIFI
+    void go_fwm_info() { fwm_from_info = true; go_fwm(); }
+  #endif
 
   // =========================================================================
   // Detailed diagnostics (what the v3.2.3 tab showed)
@@ -630,6 +634,7 @@ namespace qqs {
     return o;
   }
 
+  static void fwm_back() { if (fwm_from_info) go_info(); else go_wifi(); }
   static void go_fwm() {
     espf_scan_sd(fw_sz);
     fw_arm = -1; fw_sig = 0xFF;
@@ -657,7 +662,7 @@ namespace qqs {
     fw_sig = sig;
 
     touch.clear();
-    header(TR("模組韌體", "Module"), go_wifi);
+    header(TR("模組韌體", "Module"), fwm_back);
     canvas(0, HEADER_H, TFT_WIDTH, 94, C_BG);
     char v[40];
     const bool nocard = fw_sz[0] == 0xFFFFFFFF, stub = !nocard && fw_sz[0];

@@ -26,7 +26,9 @@ namespace qqs {
   char *f2(char *o, const float v);
 
   void go_settings();
-  void go_info();
+  void go_info();                           // v3.2.46: the Firmware page
+  void go_calib();                          // v3.2.46: settings groups
+  void go_checks();
 
   // qqs_ui_tools.cpp
   void go_zoff();
@@ -34,8 +36,9 @@ namespace qqs {
   void go_mm();                             // v3.2.44: manual (paper) mesh, the calibration wizard on the G29 grid
   void go_sensors();
   void open_bs_prompt(const float total);   // end of a print with Z babystepping: offer to keep it
-  void info_tabs(const uint8_t tab);        // tab strip under the header on the info pages: 0 info, 1 sensors, 2 Wi-Fi
+  void go_endstop_rep();                    // v3.2.46: endstop repeatability straight from Checks
   void go_wifi();
+  void go_fwm_info();                       // v3.2.46: module firmware page opened from the Firmware page (back goes there)
   // Save button with its own feedback (pages without a status line)
   void save_feedback(const bool ok);
   void save_feedback_poll();
@@ -51,6 +54,7 @@ namespace qqs {
   // qqs_ui_probe.cpp (v3.3)
   void go_probe();
   void go_mesh();
+  void go_probe_rep();                      // v3.2.46: probe repeatability from Checks
   // qqs_ui_drv.cpp (v3.2.39): motor direction test, TMC / A4988 bin swap
   void go_drv_test();
   bool drv_boot();

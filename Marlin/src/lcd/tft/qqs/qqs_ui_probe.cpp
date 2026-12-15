@@ -114,7 +114,7 @@ namespace qqs {
   static const char *job_title() {
     switch (pj.kind) {
       case 'P': return TR("探頭高度", "Probe Z");
-      case 'R': return TR("探頭一致性", "Probe Repeatability");
+      case 'R': return TR("探頭一致性", "Probe Consistency");
       case 'C': return TR("Delta 自動校準", "Delta Auto Cal");
       case 'A': return TR("一鍵校準＋網格", "One-Tap Cal + Mesh");
       default:  return TR("自動網格", "Mesh");
@@ -399,7 +399,7 @@ namespace qqs {
     if (!live(next_ms, 2000)) return;
 
     touch.clear();
-    header(TR("自動校準", "Auto Cal"), go_settings);
+    header(TR("自動校準", "Auto Cal"), go_calib);
     canvas(0, HEADER_H, TFT_WIDTH, 92, C_BG);
     char v[48], a[16], b[16];
 
@@ -421,7 +421,7 @@ namespace qqs {
     if (pj.done && pj.ok && pj.kind == 'R') {
       float lo = pj.z[0], hi = pj.z[0];
       for (uint8_t i = 1; i < pj.i; i++) { NOMORE(lo, pj.z[i]); NOLESS(hi, pj.z[i]); }
-      sprintf_P(v, TR("上次一致性：範圍 %s", "Last repeatability: %s"), f3s(b, hi - lo));
+      sprintf_P(v, TR("上次一致性：範圍 %s", "Last consistency: %s"), f3s(b, hi - lo));
       text(10, 68, F_S, C_DIM, C_BG, v);
     }
     else if (pj.done && pj.ok && pj.kind == 'C') {
@@ -432,7 +432,7 @@ namespace qqs {
     const bool en = can_start();
     Btn h; h.icon = &qqs_i18_arrows_vertical; h.label = TR("探頭高度", "Probe Z"); h.enabled = en;
     button(4, 126, 101, 52, h, go_heights);
-    Btn r; r.icon = &qqs_i18_refresh; r.label = TR("一致性", "Repeat"); r.enabled = en;
+    Btn r; r.icon = &qqs_i18_refresh; r.label = TR("一致性", "Consist."); r.enabled = en;
     button(110, 126, 101, 52, r, go_rep);
     Btn d; d.icon = &qqs_i18_target; d.label = TR("Delta 校準", "Delta cal"); d.enabled = en;
     button(216, 126, 100, 52, d, go_dcal);
@@ -466,10 +466,14 @@ namespace qqs {
     canvas(0, HEADER_H, TFT_WIDTH, 146, C_BG);
     char v[48], a[16];
     text(10, 4,  F_S, C_MUTED, C_BG, TR("目前的探頭偏移或高度不準也能用。", "Works even if the probe offset is off."));
-    text(10, 26, F_S, C_TEXT, C_BG, TR("1. 按「開始」：歸零後請裝上探頭、按一下。", "1. Tap Start: homes; fit the probe, press it."));
-    text(10, 44, F_S, C_TEXT, C_BG, TR("2. 量 5 次確認探頭裝穩，再量中心；取下探頭。", "2. 5 probes check it, then center; remove it."));
-    text(10, 62, F_S, C_TEXT, C_BG, TR("3. 噴嘴回到探頭碰床時的高度，", "3. Nozzle goes back to the probe-touch height;"));
-    text(10, 80, F_S, C_TEXT, C_BG, TR("    往下降到拉紙有一點阻力，按「好了」。", "    lower until paper drags, tap Done."));
+    // v3.2.46: George's wording (zh 3 lines, en 4); an empty line is skipped
+    const char * const st[4] = {
+      TR("1. 待床加熱完成，裝妥探頭後，再按一下探頭", "1. Wait for the bed to heat. Fit the probe,"),
+      TR("2. 等待機台停止，彈出提示", "    then press it once."),
+      TR("3. 移除探頭，再以紙完成最終歸零", "2. Wait until it stops and a prompt appears."),
+      TR("", "3. Remove the probe and finish with the paper test."),
+    };
+    for (uint8_t i = 0, y = 26; i < 4; i++) if (*st[i]) { text(10, y, F_S, C_TEXT, C_BG, st[i]); y += 18; }
     sprintf_P(v, TR("目前 M851 Z　%s", "Now M851 Z  %s"), f2(a, probe.offset.z));
     text(10, 108, F_S, C_MUTED, C_BG, v);
     if (!nozzle_cool()) hot_line(126);
@@ -573,7 +577,7 @@ namespace qqs {
     ui.defer_status_screen();
     if (!live(next_ms, 60000)) return;
     touch.clear();
-    header(TR("探頭一致性", "Probe Repeatability"), go_probe);
+    header(TR("探頭一致性", "Probe Consistency"), go_probe);
     canvas(0, HEADER_H, TFT_WIDTH, 146, C_BG);
     char v[48], a[16];
     if (!pj.ok || pj.i < 2) {
@@ -782,13 +786,13 @@ namespace qqs {
     save_feedback_poll();                         // v3.2.45
     if (!live(next_ms, 2000)) return;
     touch.clear();
-    header(TR("自動網格", "Mesh"), go_settings);
+    header(TR("網格", "Mesh"), go_calib);
     canvas(0, HEADER_H, TFT_WIDTH, 152, C_BG);
     char v[48], a[16];
 
     if (!bedlevel.has_mesh()) {
       text_c(0, 50, TFT_WIDTH, F_M, C_MUTED, C_BG, TR("還沒有網格", "No mesh yet"));
-      text_c(0, 84, TFT_WIDTH, F_S, C_DIM, C_BG, TR("按「建立網格」用探頭量整個熱床（約 10 分鐘）。", "Build Mesh probes the whole bed (~10 min)."));
+      text_c(0, 84, TFT_WIDTH, F_S, C_DIM, C_BG, TR("按「建立網格」用探頭量整個熱床（約 10 分鐘）。", "Auto probes the whole bed (~10 min)."));
     }
     else {
       // 9 x 9 cells, +Y up. Points outside the probing radius were extrapolated: dim.
@@ -819,7 +823,7 @@ namespace qqs {
 
     // v3.2.44: four buttons (manual mesh added), 75 px each
     const bool en = can_start();
-    Btn b; b.icon = &qqs_i18_grid_dots; b.label = TR("建立網格", "Probe"); b.enabled = en;
+    Btn b; b.icon = &qqs_i18_grid_dots; b.label = TR("建立網格", "Auto"); b.enabled = en;
     if (!en && !pj.running) { b.icon = nullptr; b.sub = !qqs_settings.probe_installed ? TR("沒有探頭", "No probe") : TR("降溫中", "Cooling"); }
     button(4, 186, 75, 50, b, me_build);
     Btn m; m.icon = &qqs_i18_grid_dots; m.label = TR("手動網格", "Manual"); m.enabled = !job_active() && !pj.running;
@@ -828,6 +832,14 @@ namespace qqs {
     Btn t; t.icon = &qqs_i18_toggle_right; t.label = planner.leveling_active ? TR("關閉網格", "Mesh Off") : TR("使用網格", "Mesh On"); t.enabled = bedlevel.has_mesh() && !job_active() && !qbusy;
     button(162, 186, 75, 50, t, me_toggle);
     save_button(241, 186, 75, 50, me_save, bedlevel.has_mesh() && !job_active() && !qbusy, &qqs_i18_device_floppy);
+  }
+
+  // v3.2.46: from Checks. Straight into the test when it can start; otherwise the Auto Cal page (it shows why: cooling)
+  void go_probe_rep() {
+    if (job_active()) { ui.set_status(TR("列印中不能校準", "Not while printing")); redraw(); return; }
+    cool_start();
+    if (can_start()) { prb_seen = false; prb_fresh = true; go_rep(); }
+    else go_probe();
   }
 
   void go_mesh() {

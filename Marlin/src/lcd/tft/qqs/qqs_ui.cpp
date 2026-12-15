@@ -710,7 +710,7 @@ namespace qqs {
       fc_settings[0].load_length = bc_len;
       fc_settings[0].unload_length = bc_len + 40;
     #endif
-    ui.set_status(settings.save() ? TR("管長已存檔", "Bowden length saved") : TR("存檔失敗", "Save failed"));
+    ui.set_status(settings.save() ? TR("管長已存檔", "Tube length saved") : TR("存檔失敗", "Save failed"));
     bc_state = 0;
     ui.goto_screen(filament_screen);
   }
@@ -733,19 +733,26 @@ namespace qqs {
     if (!live(next_ms, bc_state == 1 ? 250 : 1000)) return;
 
     touch.clear();
-    header(TR("管長校正", "Bowden"), bc_cancel);
+    header(TR("管長校正", "Tube Length"), bc_cancel);
     canvas(0, HEADER_H, TFT_WIDTH, 132, C_BG);
     char buf[72];
 
     if (bc_state == 0) {
-      text(10, 6,  F_S, C_TEXT, C_BG, TR("1. 退料、剪平料頭，插到齒輪咬住。", "1. Unload, cut the tip flat, insert to the gears."));
-      text(10, 26, F_S, C_TEXT, C_BG, TR("2. 按「開始送料」，看管裡的料頭。", "2. Tap Start, watch the tip in the tube."));
-      text(10, 46, F_S, C_TEXT, C_BG, TR("3. 快到噴頭按「放慢」，出料按「出來了」。", "3. Near the head tap Slow; on flow tap Out!"));
-      sprintf_P(buf, TR("目前管長 %d mm", "Bowden now %d mm"), int(bowden()));
-      text(10, 74, F_M, C_MUTED, C_BG, buf);
+      // v3.2.46: English rewritten (zh 3 lines, en 5); an empty line is skipped
+      const char * const st[5] = {
+        TR("1. 退料、剪平料頭，插到齒輪咬住。", "1. Unload, cut the tip flat, push it into"),
+        TR("2. 按「開始送料」，看管裡的料頭。", "    the extruder gears."),
+        TR("3. 快到噴頭按「放慢」，出料按「出來了」。", "2. Tap Start and watch the tip move up the tube."),
+        TR("", "3. Near the hotend, tap Slow. When plastic"),
+        TR("", "    comes out of the nozzle, tap Out!"),
+      };
+      int16_t y = 4;
+      for (uint8_t i = 0; i < 5; i++) if (*st[i]) { text(10, y, F_S, C_TEXT, C_BG, st[i]); y += qqs_settings.lang ? 16 : 20; }
+      sprintf_P(buf, TR("目前管長 %d mm", "Tube length: %d mm"), int(bowden()));
+      text(10, y + 4, F_M, C_MUTED, C_BG, buf);
       if (!noz_ready()) {
         sprintf_P(buf, TR("加熱中 %d° / %d°", "Heating %d° / %d°"), thermalManager.wholeDegHotend(0), thermalManager.degTargetHotend(0));
-        text(10, 100, F_M, C_WARN, C_BG, buf);
+        text(10, y + 26, F_M, C_WARN, C_BG, buf);
       }
       Btn c; c.label = TR("取消", "Cancel"); button(4, 170, 100, 66, c, bc_cancel);
       Btn b; b.icon = &qqs_i28_chevrons_down; b.label = TR("開始送料", "Start"); b.enabled = noz_ready();
@@ -807,13 +814,13 @@ namespace qqs {
 
     { Btn b; b.icon = &qqs_i28_arrow_big_down_lines; b.label = TR("進料", "Load");
       const bool cal = bowden_calibrated();
-      b.sub = !cal ? TR("先做管長校正", "Measure Bowden first") : (ready ? nullptr : TR("加熱後可用", "Heat first")); b.enabled = ready && cal; button(4, 86, 154, 70, b, fil_load); }
+      b.sub = !cal ? TR("先做管長校正", "Measure tube first") : (ready ? nullptr : TR("加熱後可用", "Heat first")); b.enabled = ready && cal; button(4, 86, 154, 70, b, fil_load); }
     { Btn b; b.icon = &qqs_i28_arrow_big_up_lines;   b.label = TR("退料", "Unload"); b.sub = ready ? nullptr : TR("加熱後可用", "Heat first"); b.enabled = ready; button(162, 86, 154, 70, b, fil_unload); }
 
     { Btn b; b.icon = &qqs_i18_chevrons_down; b.label = TR("擠出", "Extrude"); b.sub = "10 mm"; b.enabled = ready; button(4, 162, 102, 74, b, fil_extrude); }
     { Btn b; b.icon = &qqs_i18_chevrons_up;   b.label = TR("回抽", "Retract"); b.sub = "10 mm"; b.enabled = ready; button(110, 162, 102, 74, b, fil_retract); }
     sprintf_P(buf, PSTR("%d mm"), int(bowden()));
-    { Btn b; b.icon = &qqs_i18_ruler_2; b.label = TR("管長校正", "Bowden"); b.sub = buf; button(216, 162, 100, 74, b, fil_bowden); }
+    { Btn b; b.icon = &qqs_i18_ruler_2; b.label = TR("管長校正", "Tube length"); b.sub = buf; button(216, 162, 100, 74, b, fil_bowden); }
   }
 
   // =========================================================================
@@ -823,12 +830,12 @@ namespace qqs {
   static void set_save() { save_feedback(settings.save()); }
   void go_settings() { ui.goto_screen(settings_screen); }
 
+  // v3.2.46: "Firmware" page (was the first tab of Info): versions, the values that matter, motor test, module firmware
   static void info_screen() {
     if (!ui.should_draw()) return;
     touch.clear();
-    header(TR("機器資訊", "Info"), go_settings);
-    info_tabs(0);
-    canvas(0, HEADER_H + 32, TFT_WIDTH, TFT_HEIGHT - HEADER_H - 32, C_BG);
+    header(TR("韌體", "System"), go_settings);
+    canvas(0, HEADER_H, TFT_WIDTH, 150, C_BG);
     char v[64], a[16], b[16], c[16];
     int16_t y = 4;
     auto row = [&](const char *label, const char *val) {
@@ -836,26 +843,73 @@ namespace qqs {
       text(118, y, F_S, C_TEXT, C_BG, val);
       y += 18;
     };
-    row(TR("韌體", "Firmware"), "Marlin " QQS_FW_VERSION " (QQS-Pro)");
+    row(TR("主板韌體", "Board firmware"), "Marlin " QQS_FW_VERSION " (QQS-Pro)");
     #ifdef MKS_WIFI
       if (mks_wifi_net_state == 1) sprintf_P(v, PSTR("%u.%u.%u.%u"), mks_wifi_ip[0], mks_wifi_ip[1], mks_wifi_ip[2], mks_wifi_ip[3]);
       else strcpy(v, TR("未連線", "Offline"));
       row("Wi-Fi", v);
+    #endif
+    #ifdef QQS_DRIVER_A4988
+      row(TR("馬達驅動", "Motor drivers"), "A4988");
+    #else
+      row(TR("馬達驅動", "Motor drivers"), "TMC2208/2209");
     #endif
     sprintf_P(v, PSTR("%s mm"), f2(a, delta_height));                                   row(TR("高度 H", "Height H"), v);
     sprintf_P(v, PSTR("X%s  Y%s  Z%s"), f2(a, delta_endstop_adj.a), f2(b, delta_endstop_adj.b), f2(c, delta_endstop_adj.c)); row(TR("塔柱偏移", "Tower offsets"), v);
     sprintf_P(v, PSTR("R %s   L %s"), f2(a, delta_radius), f2(b, delta_diagonal_rod)); row(TR("半徑／連桿", "Radius / rod"), v);
     sprintf_P(v, PSTR("%s mm"), fmt_signed2(qqs_settings.layer_offset));                row(TR("第一層偏移", "First-layer offset"), v);
     sprintf_P(v, PSTR("%s"), f2(a, planner.settings.axis_steps_per_mm[E_AXIS]));       row(TR("E 步數", "E steps"), v);
-    sprintf_P(v, PSTR("%d mm"), int(bowden()));                                          row(TR("Bowden 管長", "Bowden length"), v);
-    // v3.2.39: which bin this is; the row opens the motor direction test
-    #ifdef QQS_DRIVER_A4988
-      row(TR("馬達", "Motors"), TR("A4988（點這裡重測）", "A4988 (tap: test)"));
+
+    Btn d; d.icon = &qqs_i18_refresh; d.label = TR("馬達驅動重測", "Motor Test"); d.enabled = !job_active();
+    button(4, 184, 154, 52, d, go_drv_test);
+    Btn f; f.icon = &qqs_i18_device_floppy; f.label = TR("模組韌體", "Module FW");
+    #ifdef MKS_WIFI
+      f.enabled = !job_active(); button(162, 184, 154, 52, f, go_fwm_info);
     #else
-      row(TR("馬達", "Motors"), TR("TMC2208/2209（點這裡重測）", "TMC2208/2209 (tap: test)"));
+      f.enabled = false; button(162, 184, 154, 52, f, nullptr);
     #endif
-    touch.add_control(BUTTON, 0, HEADER_H + 32 + y - 20, TFT_WIDTH, 20, (intptr_t)go_drv_test);
   }
+
+  // v3.2.46: settings groups. Calibration: the four ways to get the first layer right
+  static void calib_screen() {
+    if (!ui.should_draw()) return;
+    touch.clear();
+    header(TR("校準", "Calibrate"), go_settings);
+    canvas(0, HEADER_H, TFT_WIDTH, TFT_HEIGHT - HEADER_H, C_BG);
+    struct Tile { const qqs_bitmap_t *icon; const char *label; const char *sub; screenFunc_t cb; };
+    const Tile t[4] = {
+      { &qqs_i18_ruler_measure,   TR("手動校準", "Manual Cal"), TR("紙片", "Paper"),      go_cal },
+      { &qqs_i18_target,          TR("自動校準", "Auto Cal"),   TR("需探頭", "Need probe"), go_probe },
+      { &qqs_i18_grid_dots,       TR("網格", "Mesh"),           TR("自動／手動", "Auto / Manual"), go_mesh },
+      { &qqs_i18_arrows_vertical, TR("Z 偏移", "Z Offset"),     nullptr,  go_zoff },
+    };
+    for (uint8_t i = 0; i < 4; i++) {
+      Btn b; b.icon = t[i].icon; b.label = t[i].label; b.sub = t[i].sub;
+      button(4 + (i & 1) * 158, HEADER_H + 6 + (i >> 1) * 102, 154, 96, b, t[i].cb);
+    }
+  }
+  void go_calib() { ui.goto_screen(calib_screen); }
+
+  // Checks: sensors live, endstop and probe repeatability, (later) drive diagnosis
+  static void checks_screen() {
+    if (!ui.should_draw()) return;
+    touch.clear();
+    header(TR("檢測", "Checks"), go_settings);
+    canvas(0, HEADER_H, TFT_WIDTH, TFT_HEIGHT - HEADER_H, C_BG);
+    const bool idle = !job_active();
+    struct Tile { const qqs_bitmap_t *icon; const char *label; const char *sub; screenFunc_t cb; bool en; };
+    const Tile t[4] = {
+      { &qqs_i18_focus_centered, TR("感測器", "Sensors"),          TR("即時狀態", "Live"),        go_sensors,      idle },
+      { &qqs_i18_chart_line,     TR("限位一致性", "Endstop Consist."), nullptr,                   go_endstop_rep,  idle },
+      { &qqs_i18_target,         TR("探頭一致性", "Probe Consist."),   qqs_settings.probe_installed ? nullptr : TR("需探頭", "Need probe"), go_probe_rep, idle && qqs_settings.probe_installed },
+      { &qqs_i18_adjustments,    TR("傳動診斷", "Drive Check"),      TR("之後", "Later"),          nullptr,         false },
+    };
+    for (uint8_t i = 0; i < 4; i++) {
+      Btn b; b.icon = t[i].icon; b.label = t[i].label; b.sub = t[i].sub; b.enabled = t[i].en && t[i].cb;
+      button(4 + (i & 1) * 158, HEADER_H + 6 + (i >> 1) * 102, 154, 96, b, t[i].cb);
+    }
+  }
+  void go_checks() { ui.goto_screen(checks_screen); }
 
   static void reset_confirm() {
     settings.reset();
@@ -868,7 +922,7 @@ namespace qqs {
     header(TR("恢復預設", "Defaults"), go_settings);
     canvas(0, HEADER_H, TFT_WIDTH, 110, C_BG);
     text_c(0, 14, TFT_WIDTH, F_L, C_TEXT, C_BG, TR("恢復成韌體預設值？", "Restore firmware defaults?"));
-    if (QQS_DEV) text_c(0, 52, TFT_WIDTH, F_S, C_MUTED, C_BG, TR("校準值、PID、E 步數、管長都會改回預設並存檔。", "Calibration, PID, E steps, Bowden reset and saved."));
+    if (QQS_DEV) text_c(0, 52, TFT_WIDTH, F_S, C_MUTED, C_BG, TR("校準值、PID、E 步數、管長都會改回預設並存檔。", "Calibration, PID, E steps, tube length reset and saved."));
     if (QQS_DEV) text_c(0, 72, TFT_WIDTH, F_S, C_MUTED, C_BG, TR("預設的高度與塔柱偏移就是目前校準好的值。", "Default H and offsets are the current calibration."));
     Btn c; c.icon = &qqs_i28_x; c.label = TR("取消", "Cancel"); button(4, 150, 154, 84, c, go_settings);
     Btn s; s.icon = &qqs_i28_restore; s.label = TR("恢復預設", "Defaults"); s.fg = C_STOP; s.border = C_STOP; s.bg = C_STOPBG;
@@ -889,18 +943,20 @@ namespace qqs {
 
     struct Tile { const qqs_bitmap_t *icon; const char *label; const char *sub; screenFunc_t cb; };
     const Tile tiles[12] = {
-      { &qqs_i18_ruler_measure,   TR("手動校準", "Manual"), nullptr,  go_cal },
-      { &qqs_i18_target,          TR("自動校準", "Auto Cal"), TR("需探頭", "Need probe"), go_probe },
-      { &qqs_i18_grid_dots,       TR("自動網格", "Mesh"), TR("需探頭", "Need probe"), go_mesh },
-      { &qqs_i18_arrows_vertical, TR("Z 偏移", "Z Offset"),   nullptr,  go_zoff },
+      // v3.2.46: grouped (George found Wi-Fi and the repeatability test hidden under Info); the tuning wizard
+      // after G-code so it is not hit by accident; touch calibration a tile of its own
+      { &qqs_i18_target,          TR("校準", "Calibrate"), nullptr,  go_calib },
+      { &qqs_i18_focus_centered,  TR("檢測", "Checks"), nullptr,  go_checks },
+      { &qqs_i18_info_circle,     TR("韌體", "System"), nullptr,  go_info },
+      { &qqs_i18_wifi,            "Wi-Fi",    nullptr,  go_wifi },
       { &qqs_i18_chart_line,      TR("PID 調整", "PID Tune"), nullptr,  go_pid },
       { &qqs_i18_adjustments,     TR("機器參數", "Machine"), nullptr,  go_params },
       { &qqs_i18_toggle_right,    TR("功能開關", "Features"), nullptr,  go_toggles },
       { &qqs_i18_terminal_2,      "G-code",   nullptr,  go_term },
+      { &qqs_i18_settings,        TR("調校精靈", "Wizard"), TR("之後", "Later"),  nullptr },   // v3.3 machine auto tune
       { &qqs_i18_hand_finger,     TR("觸控校準", "Touch"), nullptr,  go_touch_cal },
-      { &qqs_i18_info_circle,     TR("機器資訊", "Info"), nullptr,  go_info },
       { &qqs_i18_restore,         TR("恢復預設", "Defaults"), nullptr,  go_reset },
-      { nullptr,                  nullptr,    nullptr,  nullptr },   // free (was Marlin's menu): v3.3 machine auto tune
+      { nullptr,                  nullptr,    nullptr,  nullptr },
     };
     for (uint8_t i = 0; i < 12; i++) {
       if (!tiles[i].label) continue;
