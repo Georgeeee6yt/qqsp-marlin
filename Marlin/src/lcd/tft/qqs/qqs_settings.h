@@ -17,7 +17,8 @@ typedef struct __attribute__((__packed__)) {
   uint8_t lang_set;            // v3.2.29 i18n: the language was picked once (0 = ask at power-up)
   uint8_t e_flip;              // v3.2.30 extruder page: 1 = E direction opposite to the build's INVERT_E0_DIR
   uint8_t drv;                 // v3.2.39 motor direction test (was reserved[0]: old EEPROM reads 0 = ask): QQS_DRV_*
-  uint8_t reserved[2];
+  uint8_t wz_asked;            // v3.3.0 tuning wizard: a new machine was offered the wizard once (was reserved[0]: old EEPROM reads 0)
+  uint8_t reserved[1];
 } qqs_settings_t;
 
 extern qqs_settings_t qqs_settings;

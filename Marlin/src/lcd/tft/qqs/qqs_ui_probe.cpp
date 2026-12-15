@@ -534,7 +534,7 @@ namespace qqs {
   static void ph_save() {
     char cmd[48], a[16];
     sprintf_P(cmd, PSTR("M851 Z%s\nM2006 S0\nM2006 B\nM500"), f2(a, ph_new));
-    if (run(cmd)) { ui.set_status(TR("探頭高度已存", "Probe height saved")); go_probe(); }
+    if (run(cmd)) { ui.set_status(TR("探頭高度已存", "Probe height saved")); wz_event(S_PH, true); go_probe(); }
   }
 
   static void ph_result_screen() {
@@ -715,10 +715,12 @@ namespace qqs {
     button(4, 182, 312, 54, s, au_start);
   }
   static void go_auto() { ui.goto_screen(au_intro_screen); }
+  void wz_go_heights() { go_heights(); }
+  void wz_go_auto() { go_auto(); }
 
   static void au_undo() { if (run("M2007 U")) { ui.set_status(TR("已讀回存檔的值", "Saved values reloaded")); go_probe(); } }
   // v3.2.45: the save is confirmed on the mesh page's Save button (… then 已存), plus a note: no status line there
-  static void au_save() { save_queued(); mesh_note(TR("校準和網格一起存檔，結果看「存檔」鍵", "Saving cal + mesh: see the Save key")); go_mesh(); }
+  static void au_save() { save_queued(); wz_event(S_AUTO, true); mesh_note(TR("校準和網格一起存檔，結果看「存檔」鍵", "Saving cal + mesh: see the Save key")); go_mesh(); }
 
   static void au_result_screen() {
     static millis_t next_ms = 0;
@@ -776,7 +778,7 @@ namespace qqs {
   // v3.2.45 (George: "pressing Save shows nothing"): the mesh page has no status line, so "網格已存" was never seen.
   // Save now uses the settings pages' button feedback (… while M500 runs, then green 已存 / red 失敗 + beep). It is
   // M500: everything in RAM is saved (mesh and its on/off, geometry, probe height, ...), not just the mesh.
-  static void me_save()   { save_queued(); }
+  static void me_save()   { save_queued(); wz_event(S_MM, true); }
   static const char *mn_msg = nullptr; static millis_t mn_ms = 0;
   void mesh_note(const char *m) { mn_msg = m; mn_ms = millis(); }
 

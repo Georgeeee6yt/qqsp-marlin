@@ -326,6 +326,13 @@ namespace qqs {
       if (drv_boot()) return;
     }
     drv_poll();
+    // v3.3.0: a new machine (no mesh, default PIDs) is offered the tuning wizard once, after the direction test
+    static bool wz_done = false;
+    if (!wz_done && drv_done && ui.on_status_screen() && !wait_for_user && !qqs_drv_lock) {
+      wz_done = true;
+      if (wz_boot()) return;
+    }
+    wz_poll();
     #if HAS_LEVELING && DISABLED(AUTO_BED_LEVELING_UBL)
       static bool lev_done = false;       // v3.2.28: leveling back on after power-up if M500 saved it on
       if (!lev_done) {

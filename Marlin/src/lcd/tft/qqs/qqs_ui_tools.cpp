@@ -101,6 +101,7 @@ namespace qqs {
   static void zo_save() {
     if (!inject_free()) { ui.set_status(TR("忙碌中，請稍候", "Busy, please wait")); redraw(); return; }
     zo_flush(true);
+    wz_event(S_FIRST, true);
     ui.set_status(TR("第一層偏移已存檔", "First-layer offset saved"));
     redraw();
   }
@@ -281,7 +282,8 @@ namespace qqs {
 
   static void rep_n5()   { qqs_settings.test_count = 5;  redraw(); }
   static void rep_n10()  { qqs_settings.test_count = 10; redraw(); }
-  static void rep_start(){ if (run("M2005")) { rep.running = true; rep.done = false; rep.tower = 0; rep.sample = 0; } redraw(); }
+  static bool rep_told = false;               // v3.3.0: the result went to the tuning wizard
+  static void rep_start(){ if (run("M2005")) { rep.running = true; rep.done = false; rep.tower = 0; rep.sample = 0; rep_told = false; } redraw(); }
   static void rep_stop() { rep.abort = true; redraw(); }
   static void rep_back() { if (rep.running) return; go_checks(); }
 
@@ -316,6 +318,12 @@ namespace qqs {
       return;
     }
 
+    if (rep.done && !rep_told) {               // v3.3.0: red on any tower stops the wizard
+      rep_told = true;
+      bool ok = true;
+      for (uint8_t t = 0; t < 3; t++) if (rep_range(t) > 0.04f) ok = false;
+      wz_event(S_REP, ok);
+    }
     // Results (partial while running)
     const char * const tn[3] = { TR("X 塔", "X tower"), TR("Y 塔", "Y tower"), TR("Z 塔", "Z tower") };
     for (uint8_t t = 0; t < 3; t++) {
@@ -690,6 +698,7 @@ namespace qqs {
     sprintf_P(cmd, cal_res.resid_max > 0.05f ? PSTR("M2006 A\nM2006 M\nM2006 S0\nM420 S1\nM500\n%s")
                                              : PSTR("M2006 A\nM2006 M\nM2006 S0\nM500\n%s"), cal_heat_back(h));
     if (!run(cmd)) return;
+    wz_event(S_CAL, true);
     ui.set_status(cal_res.resid_max > 0.05f ? TR("已存檔，同時做好網格", "Saved, mesh built") : TR("校準值已套用並存檔", "Calibration applied and saved"));
     ui.return_to_status();
   }
@@ -889,7 +898,7 @@ namespace qqs {
   static void pid_hot() { pid_start(false); }
   static void pid_bed() { pid_start(true); }
   static void pid_stop() { wait_for_heatup = false; pid_stopped = true; ui.set_status(TR("已停止調校", "Tuning stopped")); redraw(); }
-  static void pid_ask_save() { pid_ask = false; save_queued(); }
+  static void pid_ask_save() { pid_ask = false; save_queued(); wz_event(pid_bed_last ? S_PIDB : S_PIDH, true); }
   static void pid_ask_no()   { pid_ask = false; ui.set_status(TR("沒存檔：重開機後回到舊值", "Not saved: old values after reboot")); redraw(); }
 
   // Right of the picture. Tuning: temperature, heater output, cycle, curve. Otherwise: the PID values.
@@ -1099,7 +1108,8 @@ namespace qqs {
     if (!live(next_ms, 1000)) return;
 
     touch.clear();
-    header_save(TR("擠出機", "Extruder"), []{ ex_stop(); ui.goto_screen(params_screen); }, !busy);
+    header(TR("擠出機", "Extruder"), []{ ex_stop(); if (wz_back()) return; ui.goto_screen(params_screen); });
+    save_button(258, 3, 58, HEADER_H - 7, []{ save_queued(); wz_event(S_ESTEP, true); }, !busy);
     char a[16];
     canvas(0, HEADER_H, 140, 48, C_BG);
     text(10, 2, F_S, C_MUTED, C_BG, TR("每 mm 步數", "Steps per mm"));
@@ -1128,6 +1138,7 @@ namespace qqs {
     }
   }
   static void go_extruder() { ui.goto_screen(extruder_screen); }
+  void wz_go_extruder() { go_extruder(); }
 
   static void pr_n5()   { qqs_settings.test_count = 5;  redraw(); }
   static void pr_n10()  { qqs_settings.test_count = 10; redraw(); }

@@ -397,6 +397,14 @@ void qqs_M2006() {
     return;
   }
 
+  // v3.3.0 Q: tuning wizard path B, rough Z0 before the manual calibration (it travels at Z5 and drops to Z1.5:
+  // an H that is 1.5 mm off is already in the bed). In the calibration frame: the paper found the bed at this Z,
+  // so make it Z0 by moving H; leaving the frame (S0) homes.
+  if (parser.seen_test('Q')) {
+    if (qqs::cal_active && all_axes_homed()) { delta_height -= current_position.z; recalc_delta_settings(); }
+    return;
+  }
+
   if (!all_axes_homed()) gcode.process_subcommands_now(F("G28"));
   // v3.2.40 F: probe height paper step, which starts a probe length up and may need well below Z0 (wrong H)
   const float z = parser.seenval('Z') ? _MAX(parser.seen_test('F') ? -40.0f : -2.0f, parser.value_float()) : 1.5f;
@@ -433,6 +441,7 @@ void qqs_M2006() {
 namespace qqs { ProbeJob pj; }
 float qqs_g33_sd = NAN;   // set by G33 when it reports "Calibration OK"
 bool qqs_probe_hold = false;   // M2007 A: probe stays "deployed" (probe.cpp skips deploy / stow)
+bool qqs_wz_notap = false;     // v3.3.0: tuning wizard path A after Probe Height: the next gate skips the tap
 volatile uint16_t qqs_probe_n = 0;
 
 namespace qqs { MeshProgress mp; }
@@ -474,6 +483,7 @@ static void work_home() {
 }
 
 static void pj_end(const bool ok) {
+  qqs_wz_notap = false;                         // v3.3.0: one job only
   if (pj.kind != 'P' || !ok) bed_back();
   pj.ok = ok; pj.running = false; pj.done = true; pj.end_ms = millis();
 }
@@ -557,18 +567,28 @@ static uint8_t probe_gate(const bool check) {
   pj.stage = ProbeJob::AS_HOME;
   gcode.process_subcommands_now(F("G28"));
   do_blocking_move_to_xy(0, 0, 80);
-  do_blocking_move_to_z(current_position.z - 20, 20);
-  pj.stage = ProbeJob::AS_WAIT;
-  if (!wait_probe_tap()) return ProbeJob::GATE_CANCEL;
-  tap_lift();
-  TERN_(HAS_BUZZER, BUZZ(50, 2400));
-  pj.stage = ProbeJob::AS_COUNT;
-  for (uint8_t c = 5; c && !pj.abort; c--) {
-    pj.count = c;
-    const millis_t end = millis() + 1000;
-    while (PENDING(millis(), end) && !pj.abort) idle();
+  if (qqs_wz_notap) {
+    // v3.3.0 tuning wizard, path A (George 2026-12-16): the tap on the probe stays only in the first step (Probe
+    // Height). Here the usual "fit the probe" prompt (deploy) is the hand-off; the 5-probe check below still runs.
+    qqs_probe_hold = false;
+    endstops.enable_z_probe(true);
+    probe.deploy();
+    if (pj.abort) return ProbeJob::GATE_CANCEL;
   }
-  if (pj.abort) return ProbeJob::GATE_CANCEL;
+  else {
+    do_blocking_move_to_z(current_position.z - 20, 20);
+    pj.stage = ProbeJob::AS_WAIT;
+    if (!wait_probe_tap()) return ProbeJob::GATE_CANCEL;
+    tap_lift();
+    TERN_(HAS_BUZZER, BUZZ(50, 2400));
+    pj.stage = ProbeJob::AS_COUNT;
+    for (uint8_t c = 5; c && !pj.abort; c--) {
+      pj.count = c;
+      const millis_t end = millis() + 1000;
+      while (PENDING(millis(), end) && !pj.abort) idle();
+    }
+    if (pj.abort) return ProbeJob::GATE_CANCEL;
+  }
   qqs_probe_hold = true;                      // the probe is on: no deploy / stow prompts until the end
   endstops.enable_z_probe(true);
   if (!check) return ProbeJob::GATE_OK;

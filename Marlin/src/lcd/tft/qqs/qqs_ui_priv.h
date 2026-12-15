@@ -57,6 +57,15 @@ namespace qqs {
   void go_probe_rep();                      // v3.2.46: probe repeatability from Checks
   // qqs_ui_drv.cpp (v3.2.39): motor direction test, TMC / A4988 bin swap
   void go_drv_test();
+  // qqs_ui_wz.cpp (v3.3.0): tuning wizard. The pages report a finished (saved) step with wz_event; the back
+  // buttons that lead to Settings / Calibrate / Checks come back to the wizard while it runs (wz_back).
+  enum : uint8_t { S_REP, S_PIDH, S_PIDB, S_PH, S_AUTO, S_Z0, S_CAL, S_MM, S_FIRST, S_ESTEP, S_COUNT };
+  void go_wz();
+  void wz_event(const uint8_t step, const bool ok);
+  bool wz_back();
+  bool wz_running();
+  void wz_poll();
+  bool wz_boot();
   bool drv_boot();
   void drv_poll();
 

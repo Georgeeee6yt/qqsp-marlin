@@ -13,6 +13,7 @@
  *   M2006 R<i> Z<z>       Re-home, back to point i at z+1, then slowly down to z.
  *   M2006 A               Apply qqs::cal_res (H, endstop adjustments, radius), then G28.
  *   M2006 X<x> Y<y> Z<z>  v3.2.44: go to x, y (Z5 travel), then down to z. With R: re-home, come back to x, y.
+ *   M2006 Q               v3.3.0: in the calibration frame, make the current Z the new Z0 (moves H); S0 homes.
  *   M2006 W               v3.2.44: build the bilinear mesh from qqs::mm_z (manual mesh); on with M2006 S0.
  *
  * v3.3 probe tools (probe = FIX_MOUNTED + PAUSE_BEFORE_DEPLOY_STOW: the QQS wait screen asks to put it on / take it off).
@@ -68,6 +69,9 @@ namespace qqs {
   // e.g. out of reach), then M2006 W turns it into the mesh (extrapolating the rest) and leveling goes on
   // with M2006 S0.
   extern float mm_z[GRID_MAX_POINTS_X][GRID_MAX_POINTS_Y];
+}
+extern bool qqs_wz_notap;               // v3.3.0 tuning wizard: next probe gate without the tap (path A)
+namespace qqs {
 
   // ---- v3.3 probe tools (M2007) ----
   #define PRB_MAX 10

@@ -828,7 +828,7 @@ namespace qqs {
   // =========================================================================
 
   static void set_save() { save_feedback(settings.save()); }
-  void go_settings() { ui.goto_screen(settings_screen); }
+  void go_settings() { if (wz_back()) return; ui.goto_screen(settings_screen); }
 
   // v3.2.46: "Firmware" page (was the first tab of Info): versions, the values that matter, motor test, module firmware
   static void info_screen() {
@@ -888,7 +888,7 @@ namespace qqs {
       button(4 + (i & 1) * 158, HEADER_H + 6 + (i >> 1) * 102, 154, 96, b, t[i].cb);
     }
   }
-  void go_calib() { ui.goto_screen(calib_screen); }
+  void go_calib() { if (wz_back()) return; ui.goto_screen(calib_screen); }
 
   // Checks: sensors live, endstop and probe repeatability, (later) drive diagnosis
   static void checks_screen() {
@@ -909,7 +909,7 @@ namespace qqs {
       button(4 + (i & 1) * 158, HEADER_H + 6 + (i >> 1) * 102, 154, 96, b, t[i].cb);
     }
   }
-  void go_checks() { ui.goto_screen(checks_screen); }
+  void go_checks() { if (wz_back()) return; ui.goto_screen(checks_screen); }
 
   static void reset_confirm() {
     settings.reset();
@@ -953,7 +953,7 @@ namespace qqs {
       { &qqs_i18_adjustments,     TR("機器參數", "Machine"), nullptr,  go_params },
       { &qqs_i18_toggle_right,    TR("功能開關", "Features"), nullptr,  go_toggles },
       { &qqs_i18_terminal_2,      "G-code",   nullptr,  go_term },
-      { &qqs_i18_wand,            TR("調校精靈", "Wizard"), TR("之後", "Later"),  nullptr },   // v3.3 machine auto tune; v3.2.47 wand icon (George: not the settings gear)
+      { &qqs_i18_wand,            TR("調校精靈", "Wizard"), nullptr,  go_wz },   // v3.3.0 tuning wizard; v3.2.47 wand icon (George: not the settings gear)
       { &qqs_i18_hand_finger,     TR("觸控校準", "Touch"), nullptr,  go_touch_cal },
       { &qqs_i18_restore,         TR("恢復預設", "Defaults"), nullptr,  go_reset },
       { nullptr,                  nullptr,    nullptr,  nullptr },
