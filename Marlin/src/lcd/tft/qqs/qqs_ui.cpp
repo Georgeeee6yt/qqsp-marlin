@@ -880,7 +880,7 @@ namespace qqs {
     const Tile t[4] = {
       { &qqs_i18_ruler_measure,   TR("手動校準", "Manual Cal"), TR("紙片", "Paper"),      go_cal },
       { &qqs_i18_target,          TR("自動校準", "Auto Cal"),   TR("需探頭", "Need probe"), go_probe },
-      { &qqs_i18_grid_dots,       TR("網格", "Mesh"),           TR("自動／手動", "Auto / Manual"), go_mesh },
+      { &qqs_i18_grid_dots,       TR("網格", "Mesh"),           TR("自動／手動", nullptr), go_mesh },   // v3.2.47: no English sub (Auto/Manual did not fit 75 px)
       { &qqs_i18_arrows_vertical, TR("Z 偏移", "Z Offset"),     nullptr,  go_zoff },
     };
     for (uint8_t i = 0; i < 4; i++) {
@@ -953,7 +953,7 @@ namespace qqs {
       { &qqs_i18_adjustments,     TR("機器參數", "Machine"), nullptr,  go_params },
       { &qqs_i18_toggle_right,    TR("功能開關", "Features"), nullptr,  go_toggles },
       { &qqs_i18_terminal_2,      "G-code",   nullptr,  go_term },
-      { &qqs_i18_settings,        TR("調校精靈", "Wizard"), TR("之後", "Later"),  nullptr },   // v3.3 machine auto tune
+      { &qqs_i18_wand,            TR("調校精靈", "Wizard"), TR("之後", "Later"),  nullptr },   // v3.3 machine auto tune; v3.2.47 wand icon (George: not the settings gear)
       { &qqs_i18_hand_finger,     TR("觸控校準", "Touch"), nullptr,  go_touch_cal },
       { &qqs_i18_restore,         TR("恢復預設", "Defaults"), nullptr,  go_reset },
       { nullptr,                  nullptr,    nullptr,  nullptr },

@@ -679,7 +679,8 @@ namespace qqs {
     else row(TR("網頁", "Web UI"), TR("沒有 MksWifi_WebView.bin", "No MksWifi_WebView.bin"), C_DIM);
     text(6, y + 1, F_S, C_WARN, C_BG, TR("每個按鈕都要 3 秒內按兩次。建議先備份。", "Tap each twice within 3 s. Back up first."));
 
-    const char * const lab[4] = { TR("備份模組", "Back Up Module"), TR("寫回備份", "Restore Backup"), TR("更新韌體", "Update FW"), TR("更新網頁", "Update Web UI") };
+    // v3.2.47 (George): one word for the module on all four buttons; Back Up / Restore are the whole module flash
+    const char * const lab[4] = { TR("備份模組", "Back Up Module"), TR("寫回模組", "Restore Module"), TR("更新模組", "Update Module"), TR("更新網頁", "Update Web UI") };
     static const qqs_bitmap_t * const ic[4] = { &qqs_i18_device_floppy, &qqs_i18_restore, &qqs_i18_refresh, &qqs_i18_refresh };
     static const screenFunc_t cb[4] = { fw_go<0>, fw_go<1>, fw_go<2>, fw_go<3> };
     const bool can = !nocard && !job_active();
@@ -731,7 +732,7 @@ namespace qqs {
     if (!tft.queue.is_empty()) return;
     fwp_sig = sig;
 
-    const char * const title[4] = { TR("備份模組", "Back Up Module"), TR("寫回備份", "Restore Backup"), TR("更新韌體", "Update FW"), TR("更新網頁", "Update Web UI") };
+    const char * const title[4] = { TR("備份模組", "Back Up Module"), TR("寫回模組", "Restore Module"), TR("更新模組", "Update Module"), TR("更新網頁", "Update Web UI") };
     touch.clear();
     header(title[espf.op], espf.running ? nullptr : go_fwm);   // no way out while the module is in its bootloader
 

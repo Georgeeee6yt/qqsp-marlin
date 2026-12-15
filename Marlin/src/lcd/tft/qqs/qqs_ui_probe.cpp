@@ -627,9 +627,10 @@ namespace qqs {
     header(TR("Delta 自動校準", "Delta Auto Cal"), go_probe);
     canvas(0, HEADER_H, TFT_WIDTH, 92, C_BG);
     char v[48], a[16], b[16];
-    text(10, 4,  F_S, C_TEXT, C_BG, TR("用探頭量多點，自動算 H、三塔、半徑、塔角。", "Probes many points: H, towers, radius, angles."));
-    text(10, 22, F_S, C_TEXT, C_BG, TR("第一層偏移會保留。先做好「探頭高度」。", "First-layer offset kept. Do Probe Height first."));
-    text(10, 40, F_S, C_MUTED, C_BG, TR("歸零後裝探頭，量 5 次確認裝穩。", "Homes, fit probe, 5 probes check it."));
+    // v3.2.47 (George: unclear in both languages; fitting / pressing the probe is told by the gate screens after Start)
+    text(10, 4,  F_S, C_TEXT, C_BG, TR("用探頭量多個點，自動調整機台幾何", "Probes many points and adjusts the delta"));
+    text(10, 22, F_S, C_TEXT, C_BG, TR("（高度、塔柱偏移、半徑、塔角）", "geometry (height, endstops, radius, angles)."));
+    text(10, 40, F_S, C_MUTED, C_BG, TR("先做好「探頭高度」；第一層偏移不變", "Do Probe Height first. Z offset is kept."));
     sprintf_P(v, TR("目前 H %s　R %s", "Now H %s  R %s"), f2(a, delta_height), f2(b, delta_radius));
     text(10, 66, F_S, C_DIM, C_BG, v);
     Btn p3; p3.label = TR("7 點", "7 points"); p3.sub = TR("中心、三塔、對面", "Ctr+towers+opp."); if (dc_points == 3) { p3.fg = C_ACCENT; p3.border = C_ACCENT; }
