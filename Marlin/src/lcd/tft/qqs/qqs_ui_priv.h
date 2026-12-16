@@ -49,6 +49,7 @@ namespace qqs {
   void sensor_poll();                       // from tft_idle: count endstop edges while the sensor page is open
   void go_term();
   void go_pid();
+  void go_pid_run(const bool bed);          // v3.3.3: open the PID page and start hotend / bed tuning
   void go_params();
   void go_toggles();
   // qqs_ui_probe.cpp (v3.3)

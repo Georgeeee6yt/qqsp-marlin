@@ -304,6 +304,7 @@ void qqs_M2005() {
 // v3.2.28: the paper test runs with bed leveling off (a mesh would shift every point); on the way out leveling goes
 // back to how it was, or on, if M2006 M has just made a mesh.
 static bool cal_lev_was = false;
+TERN_(HAS_SOFTWARE_ENDSTOPS, static bool cal_se_was = true);
 
 static void cal_frame(const bool enter) {
   if (enter == cal_active) return;
@@ -314,6 +315,14 @@ static void cal_frame(const bool enter) {
   recalc_delta_settings();
   cal_active = enter;
   TERN_(HAS_SOFTWARE_ENDSTOPS, soft_endstop._loose = enter);   // the paper test may go below Z0 (down to -2)
+  // v3.3.2 fix (George: below Z0 every paper step went up to Z0 first, then down): on a delta
+  // do_blocking_move_to() makes a (zero length) XY move that goes through apply_motion_limits(), which looks at
+  // soft_endstop._enabled only, not _loose, and clamps Z to 0. Off in the calibration frame: M2006 keeps its own
+  // floor (-2, -40 for the probe height step) and do_blocking_move_to() still checks the reach.
+  #if HAS_SOFTWARE_ENDSTOPS
+    if (enter) { cal_se_was = soft_endstop._enabled; soft_endstop._enabled = false; }
+    else soft_endstop._enabled = cal_se_was;
+  #endif
   #if HAS_LEVELING
     if (!enter) set_bed_leveling_enabled(cal_lev_was);   // G28 after this keeps it (RESTORE_LEVELING_AFTER_G28)
   #endif

@@ -212,7 +212,7 @@ namespace qqs {
           sn_count[i]++;
           #if HAS_SOUND
             static millis_t beep_ms = 0;
-            if (ELAPSED(millis(), beep_ms)) { BUZZ(25, 2400); beep_ms = millis() + 120; }
+            if (ELAPSED(millis(), beep_ms)) { BUZZ(80, 2400); beep_ms = millis() + 150; }   // v3.3.3: 25 ms was not heard
           #endif
         }
       }
@@ -1040,6 +1040,7 @@ namespace qqs {
   }
 
   void go_pid() { if (pid_state == 3) pid_state = 0; ui.goto_screen(pid_screen); }   // the curve stays until the next run
+  void go_pid_run(const bool bed) { go_pid(); pid_start(bed); }   // v3.3.3: the tuning wizard starts it at once
 
   // =========================================================================
   // Machine parameters

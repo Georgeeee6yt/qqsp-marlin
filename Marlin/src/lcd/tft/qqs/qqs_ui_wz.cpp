@@ -61,8 +61,8 @@ namespace qqs {
   static const char *step_hint(const uint8_t s) {
     switch (s) {
       case S_REP:   return TR("按「開始」測三塔，做完會回到這裡", "Tap Start; comes back when done.");
-      case S_PIDH:  return TR("按「噴頭 220°」，完成後按「存檔」", "Tap Hotend 220°, then Save.");
-      case S_PIDB:  return TR("按「熱床 60°」，完成後按「存檔」", "Tap Bed 60°, then Save.");
+      case S_PIDH:
+      case S_PIDB:  return TR("會自動開始調校，完成後按「存檔」", "Starts by itself; tap Save when done.");
       case S_PH:    return TR("照畫面量探頭高度，最後按「存檔」", "Follow the steps, then Save.");
       case S_AUTO:  return TR("依提示裝上探頭（不用按），最後按「存檔」", "Fit the probe when asked, then Save.");
       case S_Z0:    return TR("用紙片在中心找到床面", "Find the bed at the center with paper.");
@@ -136,8 +136,8 @@ namespace qqs {
     wz.exit_ms = 0;
     switch (wz.seq[wz.cur]) {
       case S_REP:   go_endstop_rep(); break;
-      case S_PIDH:
-      case S_PIDB:  go_pid(); break;
+      case S_PIDH:  go_pid_run(false); break;   // v3.3.3 (George): no second pick on the PID page
+      case S_PIDB:  go_pid_run(true); break;
       case S_PH:    wz_go_heights(); break;
       case S_AUTO:  qqs_wz_notap = true; wz_go_auto(); break;
       case S_Z0:
@@ -191,7 +191,7 @@ namespace qqs {
       sprintf_P(v, PSTR("%u. %s"), i + 1, step_name(wz.seq[i]));   // drawn with F_S
       text(10, y, F_S, c, C_BG, v);
       const char *m = st == ST_DONE ? TR("完成", "Done") : st == ST_SKIP ? TR("略過", "Skipped")
-                    : now ? TR("下一步", "Next") : (skippable(wz.seq[i]) ? TR("可略過", "Optional") : nullptr);
+                    : now ? TR("這一步", "This step") : (skippable(wz.seq[i]) ? TR("可略過", "Optional") : nullptr);
       if (m) text_r(310, y, F_S, c, C_BG, m);
     }
     if (wz.exit_ms && PENDING(millis(), wz.exit_ms + 3000))
