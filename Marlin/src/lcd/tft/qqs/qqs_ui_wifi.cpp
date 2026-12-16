@@ -23,7 +23,7 @@
   #include "../../../module/mks_wifi/qqs_espflash.h"
   void espf_scan_sd(uint32_t sizes[5]);
 #endif
-#if HAS_BUZZER
+#if HAS_SOUND
   #include "../../../libs/buzzer.h"
 #endif
 
@@ -536,8 +536,8 @@ namespace qqs {
         : (n.mode == 1 && !strcmp(n.ssid, QQS_AP_NAME) && !strcmp(n.key, ap_key));
       if (ok) {
         pg_result = 1;
-        #if HAS_BUZZER
-          BUZZ(80, 2000);
+        #if HAS_SOUND
+          BUZZ(500, 2400);
         #endif
       }
       else if (pg_kind == 0 && el > 8000 && n.mode == 1 && !strncmp(n.ssid, "MKSWIFI", 7)) pg_result = 3;

@@ -19,7 +19,7 @@
 #include "../../../module/probe.h"
 #include "../../../module/temperature.h"
 #include "../../../MarlinCore.h"
-#if HAS_BUZZER
+#if HAS_SOUND
   #include "../../../libs/buzzer.h"
 #endif
 #include "../../../feature/bedlevel/bedlevel.h"
@@ -521,7 +521,8 @@ static bool do_g29() {
   gcode.process_subcommands_now(F("G28\nG29"));
   // v3.2.40: cal_frame(false) puts back the leveling state from before; after a G33 (it clears the mesh) or with
   // no mesh that was "off", which switched the mesh G29 had just made off again. A new mesh is meant to be used.
-  cal_lev_was = bedlevel.has_mesh();
+  // v3.3.2 (issue #2 follow-up): only a mesh THIS G29 made is switched on; a failed G29 leaves leveling as it was
+  if (qqs_g29_new) cal_lev_was = true;
   cal_frame(false);
   return qqs_g29_new && bedlevel.has_mesh() && planner.leveling_active;
 }
@@ -580,15 +581,17 @@ static uint8_t probe_gate(const bool check) {
     // Height). Here the usual "fit the probe" prompt (deploy) is the hand-off; the 5-probe check below still runs.
     qqs_probe_hold = false;
     endstops.enable_z_probe(true);
+    // (the deploy prompt beeps by itself: Marlin's OKAY_BUZZ in probe.cpp)
     probe.deploy();
     if (pj.abort) return ProbeJob::GATE_CANCEL;
   }
   else {
     do_blocking_move_to_z(current_position.z - 20, 20);
     pj.stage = ProbeJob::AS_WAIT;
+    TERN_(HAS_SOUND, BUZZ(500, 2400));                // v3.3.2: heated and homed, waiting for the tap (people walk away)
     if (!wait_probe_tap()) return ProbeJob::GATE_CANCEL;
     tap_lift();
-    TERN_(HAS_BUZZER, BUZZ(50, 2400));
+    TERN_(HAS_SOUND, BUZZ(500, 2400));
     pj.stage = ProbeJob::AS_COUNT;
     for (uint8_t c = 5; c && !pj.abort; c--) {
       pj.count = c;

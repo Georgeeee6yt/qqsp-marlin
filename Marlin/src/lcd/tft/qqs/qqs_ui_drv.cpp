@@ -27,7 +27,7 @@
 #include "../../../module/motion.h"
 #include "../../../module/settings.h"
 #include "../../../module/delta.h"
-#if HAS_BUZZER
+#if HAS_SOUND
   #include "../../../libs/buzzer.h"
 #endif
 #ifdef MKS_WIFI
@@ -311,7 +311,7 @@ namespace qqs {
     if (!taps || now - tap_t0 > 8000) { taps = 0; tap_t0 = now; }
     if (++taps < 10) return;
     taps = 0;
-    TERN_(HAS_BUZZER, BUZZ(200, 2400));
+    TERN_(HAS_SOUND, BUZZ(500, 2400));
     if (QQS_DRV_THIS == QQS_DRV_TMC) { confirm_this(); return; }
     qqs_settings.drv = QQS_DRV_TMC; qqs_drv_lock = true; drv_save();
     start_swap(QQS_DRV_TMC);
@@ -418,7 +418,7 @@ namespace qqs {
     if (swap_req && ELAPSED(millis(), swap_at)) {
       const uint8_t d = swap_req; swap_req = 0;
       sw_err = swap_to(d);
-      if (sw_err == SW_OK) TERN_(HAS_BUZZER, BUZZ(100, 2400));
+      if (sw_err == SW_OK) TERN_(HAS_SOUND, BUZZ(500, 2400));
       redraw();
     }
     if (stopping || ph != P_MOVING || ui.currentScreen != drv_screen) return;

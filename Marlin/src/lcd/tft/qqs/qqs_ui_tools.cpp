@@ -24,7 +24,7 @@
 #if HAS_FILAMENT_SENSOR
   #include "../../../feature/runout.h"
 #endif
-#if HAS_BUZZER
+#if HAS_SOUND
   #include "../../../libs/buzzer.h"
 #endif
 
@@ -210,7 +210,7 @@ namespace qqs {
         changed = true;
         if (s) {
           sn_count[i]++;
-          #if HAS_BUZZER
+          #if HAS_SOUND
             static millis_t beep_ms = 0;
             if (ELAPSED(millis(), beep_ms)) { BUZZ(25, 2400); beep_ms = millis() + 120; }
           #endif
@@ -498,10 +498,16 @@ namespace qqs {
     ui.goto_screen(cal_point_screen);
   }
 
+  static int8_t cal_rdy = -1;                  // v3.3.2: -1 = just opened (no beep if it was ready already)
   static void cal_prep_screen() {
     static millis_t next_ms = 0;
     ui.defer_status_screen();
     if (cal_hot()) { if (!cal_hot_ms) cal_hot_ms = millis(); } else cal_hot_ms = 0;
+    {                                           // v3.3.2: heated and settled while waiting here: call the person
+      const bool r = cal_hot() && !cal_soak_left();
+      if (cal_rdy == 0 && r) TERN_(HAS_SOUND, BUZZ(500, 2400));
+      cal_rdy = r;
+    }
     if (!live(next_ms, 1000)) return;
 
     touch.clear();
@@ -539,7 +545,7 @@ namespace qqs {
     cal_bed0 = thermalManager.degTargetBed();
     if (cal_noz0 < 140) thermalManager.setTargetHotend(140, 0);
     if (cal_bed0 < 70) thermalManager.setTargetBed(70);
-    cal_hot_ms = 0;
+    cal_hot_ms = 0; cal_rdy = -1;
     ui.goto_screen(cal_prep_screen);
   }
 
@@ -554,7 +560,7 @@ namespace qqs {
     cal_bed0 = thermalManager.degTargetBed();
     if (cal_noz0 < 140) thermalManager.setTargetHotend(140, 0);
     if (cal_bed0 < 70) thermalManager.setTargetBed(70);
-    cal_hot_ms = 0;
+    cal_hot_ms = 0; cal_rdy = -1;
   }
 
   // ---- Point ----
@@ -794,8 +800,8 @@ namespace qqs {
   static bool save_fb_ok = true;
   void save_feedback(const bool ok) {
     save_fb_ms = millis(); save_fb_ok = ok;
-    #if HAS_BUZZER
-      if (ok) BUZZ(40, 2400); else { BUZZ(150, 600); }
+    #if HAS_SOUND
+      if (ok) BUZZ(500, 2400); else { BUZZ(500, 2400); BUZZ(200, 0); BUZZ(500, 2400); }   // v3.3.2: 500 ms (George); failed = twice
     #endif
     redraw();
   }
@@ -959,8 +965,8 @@ namespace qqs {
       pid_state = 3;
       float now[3]; pid_get(pid_bed_last, now);
       pid_ask = !pid_stopped && (now[0] != pid_old[0] || now[1] != pid_old[1] || now[2] != pid_old[2]);
-      #if HAS_BUZZER
-        BUZZ(200, 2000);
+      #if HAS_SOUND
+        BUZZ(500, 2400);
       #endif
       redraw();
     }

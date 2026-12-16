@@ -38,7 +38,7 @@
 #if ENABLED(POWER_LOSS_RECOVERY)
   #include "../../../feature/powerloss.h"
 #endif
-#if HAS_BUZZER
+#if HAS_SOUND
   #include "../../../libs/buzzer.h"
 #endif
 
@@ -510,7 +510,7 @@ void qqs_after_g28() {
     if (!(printJobOngoing() || card.isFileOpen())) return;
     if (leveling_is_valid() && !planner.leveling_active) {
       ui.set_status(TR("網格沒有開（G-code 送 M420 S1、M500）", "Mesh is off (send M420 S1, M500)"));
-      TERN_(HAS_BUZZER, BUZZ(200, 1500));
+      TERN_(HAS_SOUND, BUZZ(500, 2400));
     }
   #endif
 }
