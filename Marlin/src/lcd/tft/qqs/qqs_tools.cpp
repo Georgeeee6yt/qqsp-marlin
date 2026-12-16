@@ -156,7 +156,7 @@ namespace qqs {
         LOOP_L_N(k, N + 1) A[q][k] -= f * A[c][k];
       }
     }
-    LOOP_L_N(i, N) w[i] = A[i][N] / A[i][i];
+    LOOP_L_N(i, N) { w[i] = A[i][N] / A[i][i]; if (!isfinite(w[i])) return false; }   // v3.3.1: NaN passes the pivot test
     return true;
   }
   float tps_at(const float *px, const float *py, const float *w, const uint8_t n, const float x, const float y) {
@@ -223,7 +223,9 @@ namespace qqs {
     LOOP_ABC(i) { cal_res.adj[i] = p.adj[i] - k; cal_res.ang[i] = p.ang[i]; }
     cal_res.H = p.H - k + probe_z();
     cal_res.R = p.R;
-    // Sanity: refuse wild answers (bad measurements)
+    // Sanity: refuse wild answers (bad measurements). v3.3.1: NaN / Inf first (every comparison with NaN is false)
+    if (!isfinite(cal_res.H) || !isfinite(cal_res.R) || !isfinite(cal_res.resid_max)) return false;
+    LOOP_ABC(i) if (!isfinite(cal_res.adj[i]) || !isfinite(cal_res.ang[i])) return false;
     if (ABS(cal_res.H - delta_height) > 5 || ABS(cal_res.R - delta_radius) > 5) return false;
     LOOP_ABC(i) if (cal_res.adj[i] < -5 || ABS(cal_res.ang[i]) > 3) return false;
     return true;
@@ -372,6 +374,8 @@ void qqs_M2006() {
   if (parser.seen('S')) {                       // enter / leave
     cal_frame(parser.value_bool());
     gcode.process_subcommands_now(F("G28"));
+    // v3.3.1 T: then straight down to Z<T> at travel speed, absolute whatever G90 / G91 is (wizard rough Z0)
+    if (parser.seenval('T')) do_blocking_move_to_z(parser.value_linear_units(), 50);
     return;
   }
 
@@ -440,6 +444,7 @@ void qqs_M2006() {
 
 namespace qqs { ProbeJob pj; }
 float qqs_g33_sd = NAN;   // set by G33 when it reports "Calibration OK"
+bool qqs_g29_new = false; // v3.3.1: set by G29 when it copies a new mesh in
 bool qqs_probe_hold = false;   // M2007 A: probe stays "deployed" (probe.cpp skips deploy / stow)
 bool qqs_wz_notap = false;     // v3.3.0: tuning wizard path A after Probe Height: the next gate skips the tap
 volatile uint16_t qqs_probe_n = 0;
@@ -507,15 +512,18 @@ static bool do_g33(const uint8_t pts) {
   return ok;
 }
 
-// G28 + G29 in the calibration frame. Returns whether a mesh is there and on.
+// G28 + G29 in the calibration frame. Returns whether THIS G29 made a mesh and it is on.
+// v3.3.1: a G29 that fails (probe miss) keeps an older mesh with the same grid, so has_mesh() alone was a false
+// "done"; the older mesh still stays in use, as upstream does.
 static bool do_g29() {
   cal_frame(true);
+  qqs_g29_new = false;
   gcode.process_subcommands_now(F("G28\nG29"));
   // v3.2.40: cal_frame(false) puts back the leveling state from before; after a G33 (it clears the mesh) or with
   // no mesh that was "off", which switched the mesh G29 had just made off again. A new mesh is meant to be used.
   cal_lev_was = bedlevel.has_mesh();
   cal_frame(false);
-  return bedlevel.has_mesh() && planner.leveling_active;
+  return qqs_g29_new && bedlevel.has_mesh() && planner.leveling_active;
 }
 
 // Wait (UI running) for the probe to go untriggered -> triggered (20 ms stable). false = cancelled.

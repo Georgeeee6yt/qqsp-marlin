@@ -56,7 +56,7 @@ namespace qqs {
 
   uint8_t ee_error();   // qqs_ui_sys.cpp: EEPROM mismatch at boot (then nothing is saved without the user's say)
 
-  static void drv_save() { if (!ee_error()) settings.save(); }
+  static bool drv_save() { return !ee_error() && settings.save(); }   // v3.3.1: result, so the spare bins stay if not saved
 
   // =========================================================================
   // SD card: the QQSP_FW folder
@@ -261,8 +261,7 @@ namespace qqs {
 
   static void confirm_this() {
     qqs_settings.drv = QQS_DRV_THIS;
-    drv_save();
-    pack_delete();
+    if (drv_save()) pack_delete();               // v3.3.1: not saved -> asked again at boot, keep both bins
     qqs_drv_lock = false;
     ui.set_status(TR("馬達方向已確認", "Motor direction confirmed"));
     if (can_back) go_info(); else ui.return_to_status();

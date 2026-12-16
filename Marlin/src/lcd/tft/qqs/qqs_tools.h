@@ -123,6 +123,7 @@ namespace qqs {
 void qqs_g29_begin(const float lfx, const float lfy, const float spx, const float spy, const uint8_t nx, const uint8_t ny);
 void qqs_g29_at(const uint8_t ix, const uint8_t iy);
 void qqs_g29_done(const uint8_t ix, const uint8_t iy);
+extern bool qqs_g29_new;               // v3.3.1: this G29 committed a new mesh (a failed G29 keeps the old one)
 extern volatile uint16_t qqs_probe_n;   // probe_at_point calls so far (the probe picture "sights" on each)
 
 void qqs_M2003();

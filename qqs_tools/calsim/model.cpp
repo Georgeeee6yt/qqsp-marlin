@@ -25,6 +25,7 @@ struct { struct { float z; } offset; } probe = { { -17.2f } };
 namespace qqs {
   struct CalResult { float H, adj[3], R, ang[3]; float resid[CAL_MAX_PTS]; float resid_max; uint8_t idx[CAL_MAX_PTS], n; } cal_res;
 #include "pts.inc"
+using std::isfinite;
 #include "solver_body.inc"
 }
 using namespace qqs;

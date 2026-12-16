@@ -142,7 +142,7 @@ namespace qqs {
       case S_AUTO:  qqs_wz_notap = true; wz_go_auto(); break;
       case S_Z0:
         // Calibration frame and home, straight down the middle to Z30 at travel speed, then Z10 slowly
-        if (!run("M2006 S1\nG0 Z30 F3000\nM2006 F Z10")) return;
+        if (!run("M2006 S1 T30\nM2006 F Z10")) return;   // v3.3.1: was G0 Z30 F3000 (relative under G91)
         z0_z = 10;
         ui.goto_screen(wz_z0_screen);
         break;
