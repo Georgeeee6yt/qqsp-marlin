@@ -1,9 +1,19 @@
 # QQ-S Pro Marlin 韌體 — 版本對照
 
-這個 repo 的版本標籤無法從推送環境建立，各版對應的 commit 列在這裡。
+各版對應的 commit 列在這裡（有些版本有建 Release 標籤，大部分沒有）。v3.3.x 在 `dev` 分支開發中。
 
 | 版本 | commit | 說明 |
 |---|---|---|
+| v3.2.47 | [`41e6a43`](https://github.com/Georgeeee6yt/qqsp-marlin/commit/41e6a4320a6c8403cf1b8a1af169edcebe2580cc) | Delta 自動校準頁說明重寫；模組韌體按鈕統一叫「模組」；調校精靈魔法杖圖示（Release） |
+| v3.2.46 | [`dbc5a89`](https://github.com/Georgeeee6yt/qqsp-marlin/commit/dbc5a894e655328c404815111d1efc0a39733271) | 設定頁重新分組（校準／檢測／韌體／Wi-Fi）；G-code 頁狀態過濾；探頭高度、管長校正說明重寫 |
+| v3.2.45 | [`f9d6973`](https://github.com/Georgeeee6yt/qqsp-marlin/commit/f9d6973ad9b4610c2f2a5e3103c2900b5a0c567b) | 探頭工作取消後讀回存檔值；網格頁忙碌時鎖住、存檔回饋；提示改為排查傳動與定位機構 |
+| v3.2.44 | [`b6ad2af`](https://github.com/Georgeeee6yt/qqsp-marlin/commit/b6ad2afbd73f5b02df7237d9a3ff00d7aac3ac0f) | 手動網格：紙片量 49 點做網格 |
+| v3.2.43 | [`49a0b90`](https://github.com/Georgeeee6yt/qqsp-marlin/commit/49a0b90588689835d0349fe08b6c11bc62e6c6dd) | G29 外圈外推點每次重算（issue #1） |
+| v3.2.42 | [`072d957`](https://github.com/Georgeeee6yt/qqsp-marlin/commit/072d957eec3cd2ed4adff98dee26b5bb83c116b4) | 「網格沒開」提醒改在 G28 結束時檢查 |
+| v3.2.41 | [`7097649`](https://github.com/Georgeeee6yt/qqsp-marlin/commit/70976497813fd47ff91617d4c53e36e33fbb0a55) | 探頭量測放慢、抬升降低；探頭工作文字畫面不再閃 |
+| v3.2.40 | [`28aa012`](https://github.com/Georgeeee6yt/qqsp-marlin/commit/28aa012906411ed8dec495ec52a02d83a01a11d8) | 探頭工具修正（探頭高度從觸發高度往下找、先加熱熱床） |
+| v3.2.39 | [`6239396`](https://github.com/Georgeeee6yt/qqsp-marlin/commit/6239396d43f15dda201ad2220a9066a05a94f7d0) | TMC／A4988 雙 bin，開機馬達方向測試自動換版 |
+| v3.2.38 | [`7d504a0`](https://github.com/Georgeeee6yt/qqsp-marlin/commit/7d504a07698f3fe80f44b9fcbb15cf4d28c4920d) | G-code 頁 ABC 鍵；網格沒開提醒 |
 | v3.2.37 | [`97f0bf9`](https://github.com/Georgeeee6yt/qqsp-marlin/commit/97f0bf9d9c5fa4f9b98238b453e4fa8e6ee3d8f5) | v3.2.37: manual calibration Z buttons follow every tap (latest height sent when the UI slot is free); MarlinUI::update keeps a redraw request that came while drawing was throttled (the calibration page froze after every 0.02 mm move) |
 | v3.2.36 | [`e63bc7a`](https://github.com/Georgeeee6yt/qqsp-marlin/commit/e63bc7a3eb4b3d136b75124bff16576c790b4d71) | v3.2.36: no diagnostic lines on the serial port by default (QQS_SERIAL_LOG 0): the 'QQS touch x,y' line on every screen press and 'QQS clip' would flood a host such as Pronterface; v3.2.35 (Z adjust through the planner) unchanged otherwise |
 | v3.2.35 | [`df90484`](https://github.com/Georgeeee6yt/qqsp-marlin/commit/df90484f570d393ef533f4ccdc1503cccea68756) | v3.2.35: print-time Z adjust goes through the planner (QQS_ZADJ) instead of Delta babysteps in the temperature ISR, which shut a TMC2208 (standalone, stealthChop) down mid-print; Homing Failed line prints the mask as a number |
