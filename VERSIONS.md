@@ -1,9 +1,17 @@
 # QQ-S Pro Marlin 韌體 — 版本對照
 
-各版對應的 commit 列在這裡（有些版本有建 Release 標籤，大部分沒有）。v3.3.x 在 `dev` 分支開發中。
+各版對應的 commit 列在這裡（有些版本有建 Release 標籤，大部分沒有）。
 
 | 版本 | commit | 說明 |
 |---|---|---|
+| v3.4.3 | [`5759ae7`](https://github.com/Georgeeee6yt/qqsp-marlin/commit/5759ae7649f1b706de47dbe1bbbbe33d24900403) | 手動網格前清掉傳動診斷旗標（之前可能只量 25 點）（Release） |
+| v3.4.2 | [`d9e66bd`](https://github.com/Georgeeee6yt/qqsp-marlin/commit/d9e66bd65155d815291078e6bd5c8722b334ef89) | 精靈 A 路線：裝探頭提示與等待恢復 |
+| v3.4.1 | [`3ffaad2`](https://github.com/Georgeeee6yt/qqsp-marlin/commit/3ffaad2a6e5ded3cafe79c3df1ee08e987cc3a0f) | 精靈：噴嘴燙時探頭高度頁直接開並降溫 |
+| v3.4.0 | [`eca1749`](https://github.com/Georgeeee6yt/qqsp-marlin/commit/eca1749623369a5a8443496c525e92e74251d0e2) | 傳動診斷；M48 改接探頭一致性 |
+| v3.3.3 | [`c46d111`](https://github.com/Georgeeee6yt/qqsp-marlin/commit/c46d111a68c40caee5d7bf3dab18f0c4ae7c8432) | 校準模式關軟限位（Z0 以下不再先回 Z0）；精靈 PID 直接開始 |
+| v3.3.2 | [`c61364d`](https://github.com/Georgeeee6yt/qqsp-marlin/commit/c61364d8bc9093f573aafee3893a54d88c57878c) | 嗶聲修正（HAS_BUZZER → HAS_SOUND），500 ms；到溫提示音 |
+| v3.3.1 | [`a496e5e`](https://github.com/Georgeeee6yt/qqsp-marlin/commit/a496e5ec3e2476a650886e3ec5d010b4f0dc5f44) | GPT 審查修正：G29 結果判斷、NaN 檢查、粗抓 Z0 絕對座標 |
+| v3.3.0 | [`0fbb87e`](https://github.com/Georgeeee6yt/qqsp-marlin/commit/0fbb87e337335dd163e26c81b6ba1f103a44f943) | 調校精靈 |
 | v3.2.47 | [`41e6a43`](https://github.com/Georgeeee6yt/qqsp-marlin/commit/41e6a4320a6c8403cf1b8a1af169edcebe2580cc) | Delta 自動校準頁說明重寫；模組韌體按鈕統一叫「模組」；調校精靈魔法杖圖示（Release） |
 | v3.2.46 | [`dbc5a89`](https://github.com/Georgeeee6yt/qqsp-marlin/commit/dbc5a894e655328c404815111d1efc0a39733271) | 設定頁重新分組（校準／檢測／韌體／Wi-Fi）；G-code 頁狀態過濾；探頭高度、管長校正說明重寫 |
 | v3.2.45 | [`f9d6973`](https://github.com/Georgeeee6yt/qqsp-marlin/commit/f9d6973ad9b4610c2f2a5e3103c2900b5a0c567b) | 探頭工作取消後讀回存檔值；網格頁忙碌時鎖住、存檔回饋；提示改為排查傳動與定位機構 |

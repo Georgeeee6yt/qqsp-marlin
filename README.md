@@ -2,7 +2,7 @@
 
 給 **FLSUN QQ-S Pro**（Delta，HiSpeed 主板，STM32F103VE）用的 Marlin 2.1.2.1 韌體，觸控介面有中文和英文，原廠的 MKS Wi-Fi 模組也可以照常使用。
 
-目前版本 **v3.2.47**。各版本跟 commit 的對照請看 [`VERSIONS.md`](VERSIONS.md)。
+目前版本 **v3.4.3**。各版本跟 commit 的對照請看 [`VERSIONS.md`](VERSIONS.md)。
 
 > ⚠️ 這是個人改機用的韌體，主要在一台機器上用過。預設是 **BMG 擠出機**（E 反向、415 步/mm），原廠擠出機請刷完到「設定 → 機器參數 → 擠出機」改成原廠 367、方向調整後存檔。刷之前先用 `M503` 把原本的設定記下來。
 
@@ -32,7 +32,7 @@
   - 裝上探頭後先在中心量 5 次。範圍 ≤ 0.02 mm 直接繼續，0.02～0.04 mm 先問，超過 0.04 mm 就歸零並提示重新安裝
   - 探頭工作中按「取消」：量完這一步就停，並讀回存檔的值，不會留下改到一半的參數
 - **網格頁**：建立網格（探頭）／手動網格（紙片）／開關網格／存檔，量不到的外圈每次重新外推；列印開始時網格沒開會提醒
-- **檢測**：感測器即時狀態、限位開關一致性、探頭一致性
+- **檢測**：感測器即時狀態、限位開關一致性、探頭一致性、傳動診斷
 - **歸零跟原廠一樣**：三塔一起快速上升，三塔一起退開，再慢速碰一次，最後往下 2 mm 放開開關；開關不穩會指出是哪一塔
 - **Wi-Fi**（MKS ESP8266 模組）：
   - 切片軟體上傳後直接開印
@@ -43,7 +43,9 @@
 - **Smooth Linear Advance**（從上游 Marlin 移植，加上 S 曲線支援），預設 K = 0
 - `M2011` 效能量測（步進中斷、planner 的 CPU 用量）
 - Marlin 原本的選單已經整個拿掉，換成這套介面
-- 開發中（`dev` 分支，v3.3）：調校精靈（一步一步帶新機器做完檢測和校準）
+- **調校精靈**：一步一步帶做限位一致性、PID、Delta 校準與網格（探頭或紙片）、第一層確認；新刷的機器開機會問一次
+- **傳動診斷**（需探頭）：比對探頭和紙片在同一批點量到的高度，判斷皮帶、滑車這類傳動有沒有問題；異常時標出可疑的塔和滑車高度區段
+- `M48` 會開啟探頭一致性測試，結果在串口印一行
 
 ## 刷韌體
 
@@ -51,7 +53,8 @@
 
 | 版本 | 驅動 | 適合 |
 |---|---|---|
-| **v3.2.47** | TMC／A4988 自動判斷 | 建議用這版。手動網格、設定頁重新分組、探頭取消會讀回存檔值 |
+| **v3.4.3** | TMC／A4988 自動判斷 | 建議用這版。調校精靈、傳動診斷、提示音 |
+| v3.2.47 | TMC／A4988 自動判斷 | 手動網格、設定頁重新分組 |
 | v3.2.37 | 只有 TMC | 舊版 |
 
 ### 刷機順序
@@ -101,7 +104,7 @@
 
 ### Flashing (English)
 
-Download from [Releases](https://github.com/Georgeeee6yt/qqsp-marlin/releases) (pre-releases; reports welcome). Use **v3.2.47** (TMC and A4988 in one release, manual mesh, regrouped settings).
+Download from [Releases](https://github.com/Georgeeee6yt/qqsp-marlin/releases) (pre-releases; reports welcome). Use **v3.4.3** (TMC and A4988 in one release, tuning wizard, drive check, manual mesh).
 
 1. Check the hardware (HiSpeed V1.0, TMC220x or A4988, MKS Wi-Fi module). Optionally save `M503` over USB, and keep the stock `Robin_mini.bin`.
 2. Unzip the release and put `Robin_mini.bin` and the `QQSP_FW` folder in the SD card root (keep the names), power on and wait for the home screen. On "EEPROM mismatch" tap "Save as Default", pick the language, then follow the motor direction test (if the towers go down it swaps to the other bin; restart and test again).
@@ -118,7 +121,7 @@ pio run -e flsun_hispeedv1
 # 產出 .pio/build/flsun_hispeedv1/Robin_mini.bin
 ```
 
-- Flash 上限是 491,520 bytes（512 KB 扣掉 bootloader 的 28 KB），v3.2.47 用了約 467 KB。看 bin 檔的大小就好，pio 顯示的百分比不準。
+- Flash 上限是 491,520 bytes（512 KB 扣掉 bootloader 的 28 KB），v3.4.3 用了約 486 KB（上限約 491 KB，幾乎滿了）。看 bin 檔的大小就好，pio 顯示的百分比不準。
 - 中文字型是 `qqs_tools/gen_assets.py` 從原始碼裡實際用到的字產生的，有加新字的話要重新產生。
 
 ## 程式碼來源
