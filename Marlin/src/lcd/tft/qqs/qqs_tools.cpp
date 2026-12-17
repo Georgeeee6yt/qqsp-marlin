@@ -608,8 +608,11 @@ static uint8_t probe_gate(const bool check) {
     // v3.3.0 tuning wizard, path A (George 2026-12-16): the tap on the probe stays only in the first step (Probe
     // Height). Here the usual "fit the probe" prompt (deploy) is the hand-off; the 5-probe check below still runs.
     qqs_probe_hold = false;
-    endstops.enable_z_probe(true);
-    // (the deploy prompt beeps by itself: Marlin's OKAY_BUZZ in probe.cpp)
+    // v3.4.2 (George: the prompt and its beep were gone): Probe::set_deployed() returns at once when
+    // endstops.z_probe_enabled already equals the request, so the probe signal must be OFF here or the
+    // "fit the probe" prompt never shows and nothing waits for the person.
+    endstops.enable_z_probe(false);
+    // (the deploy prompt beeps by itself: Marlin's OKAY_BUZZ in probe.cpp; it waits for Continue)
     probe.deploy();
     if (pj.abort) return ProbeJob::GATE_CANCEL;
   }
