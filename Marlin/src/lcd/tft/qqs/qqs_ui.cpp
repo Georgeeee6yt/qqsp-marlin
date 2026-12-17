@@ -86,6 +86,14 @@ namespace qqs {
   static void go_home_screen() { ui.return_to_status(); }
 
   // Inject G-code from the UI. Only one injected batch at a time (it shares Marlin's 64-byte buffer).
+  bool busy_refuse() {
+    if (!(queue.injected_commands_P || queue.injected_commands[0]
+          || queue.has_commands_queued() || planner.has_blocks_queued())) return false;
+    ui.set_status(TR("忙碌中，請稍候", "Busy, please wait"));
+    redraw();
+    return true;
+  }
+
   bool run(const char *g) {
     if (queue.injected_commands_P || queue.injected_commands[0]) {
       ui.set_status(TR("忙碌中，請稍候", "Busy, please wait"));
@@ -348,7 +356,7 @@ namespace qqs {
     fb_page = 0;
     redraw();
   }
-  static void fb_refresh() { card.mount(); fb_page = 0; fb_depth = 0; if (card.isMounted()) ui.reset_status(); else ui.set_status(TR("讀不到 SD 卡", "No SD card")); redraw(); }
+  static void fb_refresh() { if (busy_refuse()) return; card.mount(); fb_page = 0; fb_depth = 0; if (card.isMounted()) ui.reset_status(); else ui.set_status(TR("讀不到 SD 卡", "No SD card")); redraw(); }
   static void fb_prev() { if (fb_page) fb_page--; redraw(); }
   static void fb_next() { if ((fb_page + 1) * FB_ROWS < fb_count) fb_page++; redraw(); }
 
@@ -490,6 +498,9 @@ namespace qqs {
   // =========================================================================
 
   static void act_print() {
+    // v3.4.4: not while homing/moving (G28 from the Home tile, the web page or a terminal):
+    // re-mounting the SD card in the middle of it reset the board.
+    if (!job_active() && busy_refuse()) return;
     // QQS-Pro has no card-detect pin: (re)mount on every tap, like the stock firmware.
     if (!job_active()) card.mount();
     if (card.isMounted()) { fb_page = 0; fb_depth = 0; ui.goto_screen(files_screen); }

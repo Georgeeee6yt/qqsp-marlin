@@ -394,7 +394,7 @@ namespace qqs {
     redraw();
   }
 
-  void go_drv_test() { if (!qqs::job_active()) open_test(true); }   // info page row
+  void go_drv_test() { if (!qqs::job_active() && !busy_refuse()) open_test(true); }   // info page row
 
   // Once, from sys_poll, after the language. true: a screen was opened.
   bool drv_boot() {

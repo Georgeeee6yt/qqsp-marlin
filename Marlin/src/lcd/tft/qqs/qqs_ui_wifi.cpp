@@ -138,7 +138,7 @@ namespace qqs {
 
   void go_wifi() { ui.goto_screen(wifi_screen); }
   #ifdef MKS_WIFI
-    void go_fwm_info() { fwm_from_info = true; go_fwm(); }
+    void go_fwm_info() { if (busy_refuse()) return; fwm_from_info = true; go_fwm(); }
   #endif
 
   // =========================================================================

@@ -16,6 +16,9 @@ namespace qqs {
   void ex_poll();                        // qqs_ui_tools.cpp: extruder-page test clean-up (called from sys_poll)
   inline void redraw() { ui.refresh(LCDVIEW_REDRAW_NOW); }
   inline bool job_active() { return printJobOngoing() || card.isFileOpen(); }
+  // v3.4.4: G-code running or moves queued (homing from any source, jogging...). SD mounts and
+  // tools that drive the motors wait for this to clear. true + "Busy" status when busy.
+  bool busy_refuse();
 
   // For screens with live values / background logic: keeps the handler being called and
   // asks for a redraw every `period` ms. Returns whether this call should draw.
