@@ -555,6 +555,8 @@ namespace qqs {
   void go_mm() {
     if (job_active()) { ui.set_status(TR("列印中不能建立網格", "Not while printing")); redraw(); return; }
     mm = true;
+    mm_dg = false;                              // v3.4.3: before the order is built (was after: a manual mesh right
+                                                // after a drive check measured only the 25 checkerboard points)
     dg_mm_ok = false;                           // v3.4.0: mm_z is cleared below
     mm_build_order();
     GRID_LOOP(i, j) mm_z[i][j] = NAN;
@@ -564,7 +566,6 @@ namespace qqs {
     if (cal_noz0 < 140) thermalManager.setTargetHotend(140, 0);
     if (cal_bed0 < 70) thermalManager.setTargetBed(70);
     cal_hot_ms = 0; cal_rdy = -1;
-    mm_dg = false;
   }
   void go_mm_dg() { go_mm(); mm_dg = true; mm_build_order(); }   // v3.4.0: drive check paper points
 
