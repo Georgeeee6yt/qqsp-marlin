@@ -5,7 +5,7 @@
 | 版本 | commit | 說明 |
 |---|---|---|
 | v3.4.4 | [`a1acbec`](https://github.com/Georgeeee6yt/qqsp-marlin/commit/a1acbece32099493b5099eeea7b1632253920cee) | 歸零或移動中按「列印」會重新掛載 SD 卡導致重啟：改成顯示忙碌（Release） |
-| v3.4.3 | [`5759ae7`](https://github.com/Georgeeee6yt/qqsp-marlin/commit/5759ae7649f1b706de47dbe1bbbbe33d24900403) | 手動網格前清掉傳動診斷旗標（之前可能只量 25 點） |
+| v3.4.3 | [`5759ae7`](https://github.com/Georgeeee6yt/qqsp-marlin/commit/5759ae7649f1b706de47dbe1bbbbe33d24900403) | 手動網格前清掉傳動診斷旗標（之前可能只量 25 點）（Release） |
 | v3.4.2 | [`d9e66bd`](https://github.com/Georgeeee6yt/qqsp-marlin/commit/d9e66bd65155d815291078e6bd5c8722b334ef89) | 精靈 A 路線：裝探頭提示與等待恢復 |
 | v3.4.1 | [`3ffaad2`](https://github.com/Georgeeee6yt/qqsp-marlin/commit/3ffaad2a6e5ded3cafe79c3df1ee08e987cc3a0f) | 精靈：噴嘴燙時探頭高度頁直接開並降溫 |
 | v3.4.0 | [`eca1749`](https://github.com/Georgeeee6yt/qqsp-marlin/commit/eca1749623369a5a8443496c525e92e74251d0e2) | 傳動診斷；M48 改接探頭一致性 |
