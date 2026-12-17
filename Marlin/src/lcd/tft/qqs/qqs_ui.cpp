@@ -902,7 +902,7 @@ namespace qqs {
       { &qqs_i18_focus_centered, TR("感測器", "Sensors"),          TR("即時狀態", "Live"),        go_sensors,      idle },
       { &qqs_i18_chart_line,     TR("限位一致性", "Endstop Consist."), nullptr,                   go_endstop_rep,  idle },
       { &qqs_i18_target,         TR("探頭一致性", "Probe Consist."),   qqs_settings.probe_installed ? nullptr : TR("需探頭", "Need probe"), go_probe_rep, idle && qqs_settings.probe_installed },
-      { &qqs_i18_adjustments,    TR("傳動診斷", "Drive Check"),      TR("之後", "Later"),          nullptr,         false },
+      { &qqs_i18_adjustments,    TR("傳動診斷", "Drive Check"),      qqs_settings.probe_installed ? nullptr : TR("需探頭", "Need probe"), go_dg, idle && qqs_settings.probe_installed },
     };
     for (uint8_t i = 0; i < 4; i++) {
       Btn b; b.icon = t[i].icon; b.label = t[i].label; b.sub = t[i].sub; b.enabled = t[i].en && t[i].cb;

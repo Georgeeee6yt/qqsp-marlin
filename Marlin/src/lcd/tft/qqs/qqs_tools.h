@@ -69,6 +69,12 @@ namespace qqs {
   // e.g. out of reach), then M2006 W turns it into the mesh (extrapolating the rest) and leveling goes on
   // with M2006 S0.
   extern float mm_z[GRID_MAX_POINTS_X][GRID_MAX_POINTS_Y];
+  // v3.4.0 drive check: the last probe mesh (copied when a G29 made one) and the paper points in mm_z, each with the
+  // geometry it was measured with (geo_sig); both are compared point by point when the signatures match. RAM only.
+  extern float dg_pz[GRID_MAX_POINTS_X][GRID_MAX_POINTS_Y];
+  extern float dg_pz_sig, dg_mm_sig;
+  extern bool dg_pz_ok, dg_mm_ok;
+  float geo_sig();
 }
 extern bool qqs_wz_notap;               // v3.3.0 tuning wizard: next probe gate without the tap (path A)
 namespace qqs {

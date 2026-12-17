@@ -141,7 +141,7 @@
 
 // QQS-Pro v3: own Traditional Chinese touch UI (Marlin/src/lcd/tft/qqs, assets from qqs_tools/gen_assets.py)
 #define QQS_UI
-#define QQS_FW_VERSION "v3.3.3"
+#define QQS_FW_VERSION "v3.4.0"
 // v3.2.39: one source, two bins. release.sh builds the A4988 one with -DQQS_DRIVER_A4988 (pulse timing and the
 // XYZ / E direction are compile-time); at power-up the motor direction test picks the bin (qqs_ui_drv.cpp).
 //#define QQS_DRIVER_A4988
@@ -1598,7 +1598,7 @@
 #define Z_PROBE_OFFSET_RANGE_MAX 20
 
 // Enable the M48 repeatability test to test probe accuracy
-#define Z_MIN_PROBE_REPEATABILITY_TEST
+//#define Z_MIN_PROBE_REPEATABILITY_TEST   // v3.4.0 (George): M48 runs the UI's probe consistency job instead
 
 // Before deploy/stow pause for user confirmation
 #define PAUSE_BEFORE_DEPLOY_STOW

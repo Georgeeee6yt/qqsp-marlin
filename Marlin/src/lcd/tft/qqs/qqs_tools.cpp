@@ -361,7 +361,20 @@ static void go_xy(const float x, const float y, const float z, const float appro
 static void go_point(const uint8_t i, const float z, const float approach_fr) { go_xy(cal_pts[i][0], cal_pts[i][1], z, approach_fr); }
 
 #if ENABLED(AUTO_BED_LEVELING_BILINEAR)
-namespace qqs { float mm_z[GRID_MAX_POINTS_X][GRID_MAX_POINTS_Y]; }
+namespace qqs {
+  float mm_z[GRID_MAX_POINTS_X][GRID_MAX_POINTS_Y];
+  float dg_pz[GRID_MAX_POINTS_X][GRID_MAX_POINTS_Y];
+  float dg_pz_sig = 0, dg_mm_sig = 0;
+  bool dg_pz_ok = false, dg_mm_ok = false;
+  // v3.4.0: one number for the geometry both drive-check data sets were measured with (H without the layer offset,
+  // radius, rods, endstop offsets, angle trims); any calibration in between changes it.
+  float geo_sig() {
+    const float h = delta_height - (cal_active ? qqs_settings.layer_offset : 0);
+    return h + delta_radius * 3 + delta_diagonal_rod * 7
+         + delta_endstop_adj.a * 11 + delta_endstop_adj.b * 13 + delta_endstop_adj.c * 17
+         + delta_tower_angle_trim.a * 19 + delta_tower_angle_trim.b * 23 + delta_tower_angle_trim.c * 29;
+  }
+}
 // M2006 W (v3.2.44): the manual mesh. Same grid as G29 on this delta; the cells the UI left NAN are extrapolated
 // from the measured ones, like G29 does with the points out of the probe's reach.
 static void mm_make_mesh() {
@@ -533,6 +546,12 @@ static bool do_g29() {
   // v3.3.2 (issue #2 follow-up): only a mesh THIS G29 made is switched on; a failed G29 leaves leveling as it was
   if (qqs_g29_new) cal_lev_was = true;
   cal_frame(false);
+  #if ENABLED(AUTO_BED_LEVELING_BILINEAR)
+    if (qqs_g29_new) {                          // v3.4.0: keep this probe mesh for the drive check
+      GRID_LOOP(i, j) qqs::dg_pz[i][j] = bedlevel.z_values[i][j];
+      qqs::dg_pz_sig = qqs::geo_sig(); qqs::dg_pz_ok = true;
+    }
+  #endif
   return qqs_g29_new && bedlevel.has_mesh() && planner.leveling_active;
 }
 

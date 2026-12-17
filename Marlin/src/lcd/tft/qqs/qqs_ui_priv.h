@@ -62,6 +62,12 @@ namespace qqs {
   // buttons that lead to Settings / Calibrate / Checks come back to the wizard while it runs (wz_back).
   enum : uint8_t { S_REP, S_PIDH, S_PIDB, S_PH, S_AUTO, S_Z0, S_CAL, S_MM, S_FIRST, S_ESTEP, S_COUNT };
   void go_wz();
+  // qqs_ui_dg.cpp (v3.4.0): drive check (probe mesh vs paper points, per tower)
+  void go_dg();
+  void go_dg_result();
+  void go_mm_dg();                            // qqs_ui_tools.cpp: the 25 paper points
+  void dg_start_probe();                      // qqs_ui_probe.cpp: G29 from the drive check page
+  bool dg_can_probe();                        // probe fitted, nozzle cool, nothing running
   void wz_event(const uint8_t step, const bool ok);
   bool wz_back();
   bool wz_running();

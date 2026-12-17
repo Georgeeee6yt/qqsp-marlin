@@ -12,6 +12,7 @@
 
 #include "qqs_ui_priv.h"
 #include "qqs_tools.h"
+#include "../../../gcode/parser.h"
 #include "qqs_settings.h"
 #include "../tft.h"
 #include "../touch.h"
@@ -90,13 +91,16 @@ namespace qqs {
   // Since v3.2.18 every job asks for the probe itself (the gate in M2007): no tap on the hub needed.
   static bool can_start() { return qqs_settings.probe_installed && nozzle_cool() && !job_active() && !pj.running; }
 
-  static void job_start(const char kind, const char *cmd) {
-    if (!can_start()) return;
+  static bool m48_ser = false;                 // v3.4.0: this probe consistency job came from M48
+  static bool me_for_dg = false;               // v3.4.0: this G29 was started from the drive check page
+  static bool job_start(const char kind, const char *cmd) {
+    if (!can_start()) return false;
     pj.done = false; pj.kind = kind;
-    if (!run(cmd)) return;
+    if (!run(cmd)) return false;
     job_ms = millis();
     mp.nx = 0;                            // the map waits for this job's G29
     ui.goto_screen(job_screen);
+    return true;
   }
 
   // =========================================================================
@@ -288,20 +292,40 @@ namespace qqs {
     }
     if (pj.done && !pj.running) {             // finished: go to its result
       if (pj.gate == ProbeJob::GATE_FAIL) { ui.goto_screen(gate_fail_screen); return; }
+      if (pj.gate != ProbeJob::GATE_OK && m48_ser) { m48_ser = false; SERIAL_ECHOLNPGM("M48 cancelled"); }
       if (pj.gate != ProbeJob::GATE_OK) { ui.set_status(pj.gate == ProbeJob::GATE_STOP ? TR("已停止", "Stopped") : TR("已取消", "Cancelled")); go_probe(); return; }
       // v3.2.45: cancelled during the work: the saved values were read back (M2007 C / M / A)
       if (pj.abort && (pj.kind == 'C' || pj.kind == 'M' || pj.kind == 'A')) {
         ui.set_status(TR("已取消，已讀回存檔的值", "Cancelled, saved values reloaded"));
-        if (pj.kind == 'M') { mesh_note(TR("已取消，已讀回存檔的值", "Cancelled, saved values reloaded")); go_mesh(); }
+        if (pj.kind == 'M') { mesh_note(TR("已取消，已讀回存檔的值", "Cancelled, saved values reloaded")); if (me_for_dg) { me_for_dg = false; go_dg(); } else go_mesh(); }
         else go_probe();
         return;
       }
       switch (pj.kind) {
         case 'P': if (pj.ok) { ph_z = pj.trig_z; ui.goto_screen(ph_paper_screen); } else ui.goto_screen(ph_fail_screen); return;
-        case 'R': ui.goto_screen(rp_result_screen); return;
+        case 'R':
+          if (m48_ser) {                      // v3.4.0: one line for the host that sent M48
+            m48_ser = false;
+            if (pj.ok && pj.i >= 2) {
+              float lo = pj.z[0], hi = pj.z[0], sum = 0, s2 = 0;
+              for (uint8_t i = 0; i < pj.i; i++) { NOMORE(lo, pj.z[i]); NOLESS(hi, pj.z[i]); sum += pj.z[i]; }
+              const float mean = sum / pj.i;
+              for (uint8_t i = 0; i < pj.i; i++) s2 += sq(pj.z[i] - mean);
+              const long r = lroundf((hi - lo) * 1000), d = lroundf(SQRT(s2 / pj.i) * 1000), m = lroundf(mean * 1000);
+              char ln[72];
+              sprintf_P(ln, PSTR("M48 range %ld.%03ld std %ld.%03ld mean %s%ld.%03ld (n=%u)"), r / 1000, r % 1000, d / 1000, d % 1000,
+                        m < 0 ? "-" : "", labs(m) / 1000, labs(m) % 1000, pj.i);
+              SERIAL_ECHOLN(ln);
+            }
+            else SERIAL_ECHOLNPGM("M48 failed");
+          }
+          ui.goto_screen(rp_result_screen); return;
         case 'C': ui.goto_screen(dc_result_screen); return;
         case 'A': ui.goto_screen(au_result_screen); return;
-        default:  if (!pj.ok) ui.set_status(TR("網格沒有建立完成", "Mesh not completed")); go_mesh(); return;
+        default:
+          if (!pj.ok) ui.set_status(TR("網格沒有建立完成", "Mesh not completed"));
+          if (me_for_dg) { me_for_dg = false; go_dg(); } else go_mesh();   // v3.4.0
+          return;
       }
     }
     // The picture screen refreshes itself from tft_idle; the full redraw is only for changes
@@ -389,6 +413,17 @@ namespace qqs {
   static void go_heights() ;
   static void go_auto();
   static void go_rep()  { job_start('R', "M2007 R10"); }
+  // v3.4.0 (George): M48 from a host opens the same probe consistency job (P = samples, 2-10; X/Y/V/E/L/S ignored,
+  // always the centre); the result also goes back to the serial port as one line.
+  void m48_start() {
+    if (job_active()) { SERIAL_ECHOLNPGM("M48: not while printing"); return; }
+    if (!qqs_settings.probe_installed) { SERIAL_ECHOLNPGM("M48: probe not installed (Settings > Features)"); return; }
+    if (!nozzle_cool()) { SERIAL_ECHOLNPGM("M48: nozzle must be below 50C"); return; }
+    char cmd[16];
+    sprintf_P(cmd, PSTR("M2007 R%u"), unsigned(constrain(parser.intval('P', 10), 2, PRB_MAX)));
+    m48_ser = job_start('R', cmd);
+    SERIAL_ECHOLNPGM(m48_ser ? "M48: fit the probe and press it once (see the screen)" : "M48: busy");
+  }
   static void go_dcal();
 
   static void probe_screen() {
@@ -774,6 +809,8 @@ namespace qqs {
   // =========================================================================
 
   static void me_build()  { job_start('M', "M2007 M"); }
+  void dg_start_probe() { me_for_dg = job_start('M', "M2007 M"); }
+  bool dg_can_probe() { return can_start(); }
   static void me_toggle() { if (run(planner.leveling_active ? "M420 S0" : "M420 S1")) ui.set_status(planner.leveling_active ? TR("網格關閉", "Mesh off") : TR("網格使用中", "Mesh active")); redraw(); }
   // v3.2.45 (George: "pressing Save shows nothing"): the mesh page has no status line, so "網格已存" was never seen.
   // Save now uses the settings pages' button feedback (… while M500 runs, then green 已存 / red 失敗 + beep). It is

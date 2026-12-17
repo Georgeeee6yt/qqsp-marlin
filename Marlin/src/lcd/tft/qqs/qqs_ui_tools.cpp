@@ -366,6 +366,7 @@ namespace qqs {
   static const uint8_t cal_order19[19] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 15, 16, 17, 18, 13, 14 };
   static const uint8_t *cal_order(const uint8_t n) { return n == 19 ? cal_order19 : cal_order13; }
   static bool mm = false;                       // v3.2.44: the wizard runs as the manual mesh (below)
+  static bool mm_dg = false;                    // v3.4.0: drive check: every other grid point (25), no mesh made
   static float mm_x(const uint8_t k);
   static float mm_y(const uint8_t k);
   // "中心", "邊 3", "內 2" (edge points numbered 1-12 from the X tower, inner 1-6)
@@ -408,6 +409,7 @@ namespace qqs {
         const uint8_t i = (j & 1) ? GRID_MAX_POINTS_X - 1 - n : n;
         if (i == ci && j == cj) continue;
         const float x = -MM_LIM + i * (2 * MM_LIM / (GRID_MAX_POINTS_X - 1)), y = -MM_LIM + j * (2 * MM_LIM / (GRID_MAX_POINTS_Y - 1));
+        if (mm_dg && ((i + j) & 1)) continue;  // v3.4.0: drive check, a checkerboard (25 of the 49)
         if (HYPOT(x, y) <= MM_LIM + 0.5f) mm_ord[mm_n++] = i * GRID_MAX_POINTS_Y + j;   // same reach as the mesh page
       }
   }
@@ -459,13 +461,13 @@ namespace qqs {
     // manual mesh (v3.2.44): the geometry was never touched, and the mesh only changes at the very end
     sprintf_P(cmd, cal_active && !mm ? PSTR("M2006 A\nM2006 S0\n%s") : PSTR("M2006 S0\n%s"), cal_heat_back(h));
     if (!run(cmd)) return;
-    if (mm) go_mesh(); else ui.return_to_status();
+    if (mm) { if (mm_dg) go_dg(); else go_mesh(); } else ui.return_to_status();
   }
   // Back from the prep page (nothing started): heaters back, to the settings page.
   static void cal_prep_back() {
     char h[32];
     if (!run(cal_heat_back(h))) return;
-    if (mm) go_mesh(); else go_calib();
+    if (mm) { if (mm_dg) go_dg(); else go_mesh(); } else go_calib();
   }
 
   // ---- Prep ----
@@ -511,7 +513,7 @@ namespace qqs {
     if (!live(next_ms, 1000)) return;
 
     touch.clear();
-    header(mm ? TR("手動網格", "Manual Mesh") : TR("手動校準", "Manual"), cal_prep_back);
+    header(mm ? (mm_dg ? TR("傳動診斷", "Drive Check") : TR("手動網格", "Manual Mesh")) : TR("手動校準", "Manual"), cal_prep_back);
     canvas(0, HEADER_H, TFT_WIDTH, 100, C_BG);
     text(10, 4,  F_S, C_TEXT, C_BG, TR("1. 清理噴嘴", "1. Clean the nozzle"));
     text(10, 22, F_S, C_TEXT, C_BG, TR("2. 將影印紙放置在熱床上", "2. Put a sheet of paper on the bed"));
@@ -553,6 +555,7 @@ namespace qqs {
   void go_mm() {
     if (job_active()) { ui.set_status(TR("列印中不能建立網格", "Not while printing")); redraw(); return; }
     mm = true;
+    dg_mm_ok = false;                           // v3.4.0: mm_z is cleared below
     mm_build_order();
     GRID_LOOP(i, j) mm_z[i][j] = NAN;
     ui.goto_screen(cal_prep_screen);            // first: the mesh page blocks hotend heat (the probe sits over the nozzle)
@@ -561,7 +564,9 @@ namespace qqs {
     if (cal_noz0 < 140) thermalManager.setTargetHotend(140, 0);
     if (cal_bed0 < 70) thermalManager.setTargetBed(70);
     cal_hot_ms = 0; cal_rdy = -1;
+    mm_dg = false;
   }
+  void go_mm_dg() { go_mm(); mm_dg = true; mm_build_order(); }   // v3.4.0: drive check paper points
 
   // ---- Point ----
 
@@ -616,7 +621,14 @@ namespace qqs {
     }
     if (mm) {                                   // v3.2.44: all grid points: mesh, leave the frame, leveling on
       cal_idx = mm_n - 1;
+      dg_mm_sig = geo_sig(); dg_mm_ok = true;   // v3.4.0: the paper set for the drive check
       char h[32], cmd[80];
+      if (mm_dg) {                              // v3.4.0: drive check: no mesh, straight to the result
+        sprintf_P(cmd, PSTR("M2006 Z5\nM2006 S0\n%s"), cal_heat_back(h));
+        if (!run(cmd)) return;
+        go_dg_result();
+        return;
+      }
       sprintf_P(cmd, PSTR("M2006 Z5\nM2006 W\nM2006 S0\nM420 S1\n%s"), cal_heat_back(h));
       if (!run(cmd)) return;
       mesh_note(TR("手動網格完成，確認後按「存檔」", "Mesh done, check, then Save"));   // v3.2.45: the mesh page has no status line
@@ -663,7 +675,7 @@ namespace qqs {
       sprintf_P(v, TR("重新歸零前 %s　這點兩次相差 %s", "Before re-home %s  diff %s"), f2(a, cal_prev), s2(b, cal_cur - cal_prev));
       text_c(0, 68, TFT_WIDTH, F_S, ABS(cal_cur - cal_prev) > 0.03f ? C_WARN : C_MUTED, C_BG, v);
     }
-    else if (mm) text_c(0, 68, TFT_WIDTH, F_S, C_DIM, C_BG, TR("手動網格", "Manual mesh"));
+    else if (mm) text_c(0, 68, TFT_WIDTH, F_S, C_DIM, C_BG, mm_dg ? TR("傳動診斷", "Drive check") : TR("手動網格", "Manual mesh"));
     else {
       sprintf_P(v, TR("第 %u 輪", "Round %u"), cal_round);
       text_c(0, 68, TFT_WIDTH, F_S, C_DIM, C_BG, v);
