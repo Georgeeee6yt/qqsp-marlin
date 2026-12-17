@@ -515,7 +515,14 @@ namespace qqs {
     Btn s; s.icon = &qqs_i18_player_play; s.label = TR("開始", "Start"); s.fg = C_ACCENT; s.border = C_ACCENT; s.enabled = can_start();
     button(4, 182, 312, 54, s, ph_start);
   }
-  static void go_heights() { if (can_start()) ui.goto_screen(ph_intro_screen); }
+  // v3.4.1 (George: the wizard's Probe Height step did nothing right after the hotend PID): a hot nozzle used to
+  // make this a silent no-op; now the page opens, cools (hotend off, part fan) and shows the temperature line,
+  // Start stays grey until it is below PROBE_MAX_NOZZLE.
+  static void go_heights() {
+    if (!qqs_settings.probe_installed || job_active() || pj.running) return;
+    cool_start();
+    ui.goto_screen(ph_intro_screen);
+  }
 
   static void ph_cancel() { if (run("M2006 S0\nM2006 B")) go_probe(); }
 
@@ -751,7 +758,7 @@ namespace qqs {
   }
   static void go_auto() { ui.goto_screen(au_intro_screen); }
   void wz_go_heights() { go_heights(); }
-  void wz_go_auto() { go_auto(); }
+  void wz_go_auto() { cool_start(); go_auto(); }
 
   static void au_undo() { if (run("M2007 U")) { ui.set_status(TR("已讀回存檔的值", "Saved values reloaded")); go_probe(); } }
   // v3.2.45: the save is confirmed on the mesh page's Save button (… then 已存), plus a note: no status line there
