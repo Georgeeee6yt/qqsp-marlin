@@ -2,12 +2,12 @@
 
 給 **FLSUN QQ-S Pro**（Delta，HiSpeed 主板）的 Marlin 韌體：中英文觸控介面、原廠 MKS Wi-Fi 模組照常可用，校準、網格、檢測都在螢幕上完成，不用接電腦。
 
-- **目前版本：v3.4.3**　[下載（Releases）](https://github.com/Georgeeee6yt/qqsp-marlin/releases)
+- **目前版本：v3.4.4**　[下載（Releases）](https://github.com/Georgeeee6yt/qqsp-marlin/releases)
 - 各版本與 commit 的對照：[`VERSIONS.md`](VERSIONS.md)
 - English: see [English quick guide](#english-quick-guide) below.
 
 > ⚠️ **刷之前先看**
-> - 這是個人改機用的韌體，主要在一台機器上驗證過，歡迎回報問題。
+> - 原本是為自己的 QQ-S Pro 寫的，後來整理成所有 QQ-S Pro 都能用的版本，不需要改硬體。目前在 TMC 驅動的機器上驗證過，其他配置歡迎回報。
 > - 預設是 **BMG 擠出機**（415 步/mm、方向相反）。用原廠擠出機的話，刷完要到「設定 → 機器參數 → 擠出機」改成原廠 367。
 > - 預設的高度和塔柱偏移是開發者那台機器的值，**刷完一定要先校準再列印**，不然噴嘴可能壓到熱床。
 
@@ -126,7 +126,7 @@ pio run -e flsun_hispeedv1
 # 產出 .pio/build/flsun_hispeedv1/Robin_mini.bin
 ```
 
-- Flash 上限 491,520 bytes（512 KB 扣掉 bootloader 28 KB 和 EEPROM 4 KB），v3.4.3 用了約 486 KB，幾乎滿了。看 bin 檔大小就好，pio 顯示的百分比不準。
+- Flash 上限 491,520 bytes（512 KB 扣掉 bootloader 28 KB 和 EEPROM 4 KB），v3.4.4 用了約 486 KB，幾乎滿了。看 bin 檔大小就好，pio 顯示的百分比不準。
 - 中文字型由 `qqs_tools/gen_assets.py` 從原始碼實際用到的字產生，加了新字要重新產生。
 - `M2011`：效能量測（步進中斷、planner 的 CPU 用量）。
 
