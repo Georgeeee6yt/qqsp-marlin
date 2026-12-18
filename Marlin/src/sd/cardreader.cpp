@@ -205,6 +205,17 @@ char CardReader::qqs_job_lfn[QQS_JOB_LFN];
 
 void CardReader::qqs_83(char *buf, const dir_t &p) { createFilename(buf, p); }
 
+// v3.4.5: sort key (qqs_key) of each entry the printer's list shows (is_visible_entity, the same test
+// selectByIndex counts with), in index order. Returns how many were stored (at most cap).
+uint16_t CardReader::qqs_keys(uint32_t *k, const uint16_t cap) {
+  dir_t p;
+  uint16_t n = 0;
+  workDir.rewind();
+  while (n < cap && workDir.readDir(&p, longFilename) > 0)
+    if (is_visible_entity(p)) k[n++] = qqs_key(p);
+  return n;
+}
+
 bool CardReader::qqs_open_dir(MediaFile &d, const char *path) {
   if (!isMounted()) return false;
   d = root;

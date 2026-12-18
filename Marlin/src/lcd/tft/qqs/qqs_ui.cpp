@@ -307,6 +307,25 @@ namespace qqs {
   static char fb_name[FB_NAME_MAX];            // its display name
   static uint32_t fb_size = 0;
 
+  // v3.4.5: newest first by the files' modified time (folders on top). The FAT keeps directory order,
+  // which is copy order or reused slots, not time. fb_ord maps a list row to Marlin's file index.
+  #define FB_SORT_MAX 150
+  static uint8_t fb_ord[FB_SORT_MAX];
+  static uint16_t fb_sorted = 0, fb_sorted_of = 0xFFFF;   // entries sorted / file count they were sorted for
+  static bool fb_dirty = true;                             // folder changed or card re-read
+  static void fb_sort(const uint16_t count) {
+    uint32_t k[FB_SORT_MAX];
+    fb_sorted = card.qqs_keys(k, _MIN(count, uint16_t(FB_SORT_MAX)));
+    for (uint16_t i = 0; i < fb_sorted; i++) {   // insertion sort, largest key first; ties: later entry first
+      uint16_t j = i;
+      while (j && k[fb_ord[j - 1]] <= k[i]) { fb_ord[j] = fb_ord[j - 1]; j--; }
+      fb_ord[j] = i;
+    }
+    fb_sorted_of = count;
+    fb_dirty = false;
+  }
+  static uint16_t fb_idx(const uint16_t i) { return i < fb_sorted ? fb_ord[i] : i; }
+
   // Long name if it is plain ASCII (the font has no glyphs for arbitrary CJK), else the 8.3 name.
   static void fb_display_name(char *out, const bool strip_ext) {
     const char *src = card.longFilename;
@@ -352,18 +371,19 @@ namespace qqs {
   static void fb_back() {
     if (card.flag.workDirIsRoot) { ui.return_to_status(); return; }
     card.cdup();
+    fb_dirty = true;
     if (fb_depth) fb_depth--;
     fb_page = 0;
     redraw();
   }
-  static void fb_refresh() { if (busy_refuse()) return; card.mount(); fb_page = 0; fb_depth = 0; if (card.isMounted()) ui.reset_status(); else ui.set_status(TR("讀不到 SD 卡", "No SD card")); redraw(); }
+  static void fb_refresh() { if (busy_refuse()) return; card.mount(); fb_dirty = true; fb_page = 0; fb_depth = 0; if (card.isMounted()) ui.reset_status(); else ui.set_status(TR("讀不到 SD 卡", "No SD card")); redraw(); }
   static void fb_prev() { if (fb_page) fb_page--; redraw(); }
   static void fb_next() { if ((fb_page + 1) * FB_ROWS < fb_count) fb_page++; redraw(); }
 
   static void fb_tap(const uint8_t row) {
     const uint16_t i = fb_page * FB_ROWS + row;
     if (i >= fb_count) return;
-    card.getfilename_sorted(SD_ORDER(i, fb_count));
+    card.getfilename_sorted(fb_idx(i));
     if (card.flag.filenameIsDir) {
       const uint8_t d = fb_depth;   // depth before the cd
       char n[FB_NAME_MAX];
@@ -371,6 +391,7 @@ namespace qqs {
       fb_fit(n, F_M, 180);
       if (d < COUNT(fb_dirname)) { strncpy(fb_dirname[d], n, sizeof(fb_dirname[0]) - 1); fb_dirname[d][sizeof(fb_dirname[0]) - 1] = '\0'; }
       card.cd(card.filename);
+      fb_dirty = true;
       fb_depth++;
       fb_page = 0;
       redraw();
@@ -403,6 +424,7 @@ namespace qqs {
     }
 
     fb_count = card.isMounted() ? card.get_num_Files() : 0;
+    if (fb_dirty || fb_count != fb_sorted_of) fb_sort(fb_count);
     const uint16_t pages = _MAX(1, (fb_count + FB_ROWS - 1) / FB_ROWS);
     if (fb_page >= pages) fb_page = pages - 1;
 
@@ -419,7 +441,7 @@ namespace qqs {
       const uint16_t i = fb_page * FB_ROWS + r;
       if (i >= fb_count) { canvas(4, y, FB_LIST_W, FB_ROW_H, C_BG); continue; }
 
-      card.getfilename_sorted(SD_ORDER(i, fb_count));
+      card.getfilename_sorted(fb_idx(i));
       const bool dir = card.flag.filenameIsDir;
       char n[FB_NAME_MAX];
       fb_display_name(n, !dir);
@@ -502,7 +524,7 @@ namespace qqs {
     // re-mounting the SD card in the middle of it reset the board.
     if (!job_active() && busy_refuse()) return;
     // QQS-Pro has no card-detect pin: (re)mount on every tap, like the stock firmware.
-    if (!job_active()) card.mount();
+    if (!job_active()) { card.mount(); fb_dirty = true; }
     if (card.isMounted()) { fb_page = 0; fb_depth = 0; ui.goto_screen(files_screen); }
     else { ui.set_status(TR("讀不到 SD 卡", "No SD card")); redraw(); }
   }
