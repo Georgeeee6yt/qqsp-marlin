@@ -988,10 +988,13 @@ namespace qqs {
     canvas(x, y, w, h, C_TILE);
     frame(0, 0, w, h, heating ? C_ACCENT : C_BORDER);
     bitmap(6, 5, icon, heating ? C_ACCENT : C_MUTED, C_TILE);
-    text(28, 4, F_S, C_MUTED, C_TILE, label);
     char v[12]; sprintf_P(v, PSTR("%d°"), cur);
     char t[12];
     if (heating) sprintf_P(t, PSTR("→%d°"), target); else strcpy(t, TR("關", "Off"));
+    // v3.4.5: in the compact card (print screen) label and target share the top row; English
+    // "Hotend" ran into "→215°". Drop the label when they'd touch (the icon already says which).
+    if (!compact || 28 + width(F_S, label) + 4 <= w - 6 - width(F_S, t))
+      text(28, 4, F_S, C_MUTED, C_TILE, label);
     if (compact) {
       text_r(w - 6, 4, F_S, heating ? C_ACCENT : C_DIM, C_TILE, t);
       text(8, 22, F_M, vc, C_TILE, v);
