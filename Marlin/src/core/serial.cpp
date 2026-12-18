@@ -105,4 +105,4 @@ void print_pos(NUM_AXIS_ARGS(const_float_t), FSTR_P const prefix/*=nullptr*/, FS
 }
 
 // QQS-Pro G-code terminal hook (the real one is in lcd/tft/qqs/qqs_ui_tools.cpp)
-__attribute__((weak)) void qqs_term_putc(const uint8_t) {}
+__attribute__((weak)) void qqs_term_putc(const uint8_t, const bool) {}

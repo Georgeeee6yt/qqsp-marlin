@@ -12,6 +12,7 @@
 
 #include "qqs_ui_priv.h"
 #include "qqs_tools.h"
+#include "../../../gcode/parser.h"
 #include "qqs_settings.h"
 #include "../tft.h"
 #include "../touch.h"
@@ -90,13 +91,16 @@ namespace qqs {
   // Since v3.2.18 every job asks for the probe itself (the gate in M2007): no tap on the hub needed.
   static bool can_start() { return qqs_settings.probe_installed && nozzle_cool() && !job_active() && !pj.running; }
 
-  static void job_start(const char kind, const char *cmd) {
-    if (!can_start()) return;
+  static bool m48_ser = false;                 // v3.4.0: this probe consistency job came from M48
+  static bool me_for_dg = false;               // v3.4.0: this G29 was started from the drive check page
+  static bool job_start(const char kind, const char *cmd) {
+    if (!can_start()) return false;
     pj.done = false; pj.kind = kind;
-    if (!run(cmd)) return;
+    if (!run(cmd)) return false;
     job_ms = millis();
     mp.nx = 0;                            // the map waits for this job's G29
     ui.goto_screen(job_screen);
+    return true;
   }
 
   // =========================================================================
@@ -114,7 +118,7 @@ namespace qqs {
   static const char *job_title() {
     switch (pj.kind) {
       case 'P': return TR("探頭高度", "Probe Z");
-      case 'R': return TR("探頭一致性", "Probe Repeatability");
+      case 'R': return TR("探頭一致性", "Probe Consistency");
       case 'C': return TR("Delta 自動校準", "Delta Auto Cal");
       case 'A': return TR("一鍵校準＋網格", "One-Tap Cal + Mesh");
       default:  return TR("自動網格", "Mesh");
@@ -138,7 +142,7 @@ namespace qqs {
   static int8_t pa_seq = -1;                      // position in the sight sequence, -1 = idle
   static uint8_t pa_tick = 0;
 
-  static bool job_pic() { return pj.stage != ProbeJob::AS_WAIT && pj.stage != ProbeJob::AS_COUNT && pj.stage != ProbeJob::AS_ASK; }
+  static bool job_pic() { return pj.stage != ProbeJob::AS_HEAT && pj.stage != ProbeJob::AS_WAIT && pj.stage != ProbeJob::AS_COUNT && pj.stage != ProbeJob::AS_ASK; }
   static bool job_mesh() { return mp.nx && (pj.kind == 'M' || (pj.kind == 'A' && pj.stage == ProbeJob::AS_G29)); }
 
   static void mmss(char *o, const uint32_t s) { sprintf_P(o, PSTR("%lu:%02lu"), (unsigned long)(s / 60) % 1000, (unsigned long)(s % 60)); }
@@ -151,6 +155,10 @@ namespace qqs {
       sprintf_P(v, TR("網格第 %u/%u 點", "Mesh point %u/%u"), k, mp.total);   // drawn with F_L
       return;
     }
+    // v3.2.40: after "Stop" / "Cancel" the job homes before it ends: say so, not the next step it will not do
+    if (pj.gate != ProbeJob::GATE_OK) { strcpy_P(v, TR("已停止，歸零中…", "Stopped, homing…")); return; }   // drawn with F_L
+    // v3.2.45: G33 / G29 run to their end; the cancel takes effect then
+    if (pj.abort) { strcpy_P(v, TR("取消中：量完這一步就停", "Cancelling after this step")); return; }   // drawn with F_L
     if (pj.stage == ProbeJob::AS_HOME) { strcpy_P(v, TR("歸零、下降 20 mm…", "Homing, down 20 mm…")); return; }   // drawn with F_L
     if (pj.stage == ProbeJob::AS_CHECK) { sprintf_P(v, TR("確認探頭 第 %u/%u 次", "Probe check %u/%u"), _MIN(pj.i + 1, GATE_N), GATE_N); return; }   // drawn with F_L
     if (pj.kind == 'A') {
@@ -191,6 +199,13 @@ namespace qqs {
   static void job_panel(const bool blink) {
     constexpr int16_t PX = 160, PW = 160, PH = 120;
     canvas(PX, JA_Y, PW, PH, C_BG);
+    // v3.2.45 (George): after Cancel the step list went all green ("done"), which read as if the job had finished
+    // and saved. Cancelled: no list / map, just what will happen.
+    if (pj.abort) {
+      text_c(0, 30, PW, F_M, C_WARN, C_BG, TR("已取消", "Cancelled"));
+      text_c(0, 58, PW, F_S, C_MUTED, C_BG, TR("會讀回存檔的值", "Saved values reload"));
+      return;
+    }
     if (job_mesh()) {
       const uint8_t nx = mp.nx, ny = mp.ny;
       const int16_t pitch = _MIN(102 / _MAX(nx - 1, 1), 102 / _MAX(ny - 1, 1), 14), d = pitch / 2,
@@ -269,24 +284,65 @@ namespace qqs {
   void job_screen() {
     static millis_t next_ms = 0;
     static uint16_t sig = 0xFFFF;
+    static bool force = true;
     ui.defer_status_screen();
-    {                                         // stage / countdown / map changes redraw at once
-      const uint16_t s = (uint16_t(pj.stage) << 8) | pj.count;
-      if (s != sig) { sig = s; redraw(); }
+    {                                         // stage / countdown / cancel / heat-soak changes redraw at once
+      const uint16_t s = (uint16_t(pj.stage) << 8) | pj.count | (pj.abort ? 0x80 : 0) | (pj.soak_s ? 0x40 : 0);
+      if (s != sig) { sig = s; force = true; redraw(); }
     }
     if (pj.done && !pj.running) {             // finished: go to its result
       if (pj.gate == ProbeJob::GATE_FAIL) { ui.goto_screen(gate_fail_screen); return; }
+      if (pj.gate != ProbeJob::GATE_OK && m48_ser) { m48_ser = false; SERIAL_ECHOLNPGM("M48 cancelled"); }
       if (pj.gate != ProbeJob::GATE_OK) { ui.set_status(pj.gate == ProbeJob::GATE_STOP ? TR("已停止", "Stopped") : TR("已取消", "Cancelled")); go_probe(); return; }
+      // v3.2.45: cancelled during the work: the saved values were read back (M2007 C / M / A)
+      if (pj.abort && (pj.kind == 'C' || pj.kind == 'M' || pj.kind == 'A')) {
+        ui.set_status(TR("已取消，已讀回存檔的值", "Cancelled, saved values reloaded"));
+        if (pj.kind == 'M') { mesh_note(TR("已取消，已讀回存檔的值", "Cancelled, saved values reloaded")); if (me_for_dg) { me_for_dg = false; go_dg(); } else go_mesh(); }
+        else go_probe();
+        return;
+      }
       switch (pj.kind) {
-        case 'P': if (pj.ok) { ph_z = 1.0f; ui.goto_screen(ph_paper_screen); } else ui.goto_screen(ph_fail_screen); return;
-        case 'R': ui.goto_screen(rp_result_screen); return;
+        case 'P': if (pj.ok) { ph_z = pj.trig_z; ui.goto_screen(ph_paper_screen); } else ui.goto_screen(ph_fail_screen); return;
+        case 'R':
+          if (m48_ser) {                      // v3.4.0: one line for the host that sent M48
+            m48_ser = false;
+            if (pj.ok && pj.i >= 2) {
+              float lo = pj.z[0], hi = pj.z[0], sum = 0, s2 = 0;
+              for (uint8_t i = 0; i < pj.i; i++) { NOMORE(lo, pj.z[i]); NOLESS(hi, pj.z[i]); sum += pj.z[i]; }
+              const float mean = sum / pj.i;
+              for (uint8_t i = 0; i < pj.i; i++) s2 += sq(pj.z[i] - mean);
+              const long r = lroundf((hi - lo) * 1000), d = lroundf(SQRT(s2 / pj.i) * 1000), m = lroundf(mean * 1000);
+              char ln[72];
+              sprintf_P(ln, PSTR("M48 range %ld.%03ld std %ld.%03ld mean %s%ld.%03ld (n=%u)"), r / 1000, r % 1000, d / 1000, d % 1000,
+                        m < 0 ? "-" : "", labs(m) / 1000, labs(m) % 1000, pj.i);
+              SERIAL_ECHOLN(ln);
+            }
+            else SERIAL_ECHOLNPGM("M48 failed");
+          }
+          ui.goto_screen(rp_result_screen); return;
         case 'C': ui.goto_screen(dc_result_screen); return;
         case 'A': ui.goto_screen(au_result_screen); return;
-        default:  if (!pj.ok) ui.set_status(TR("網格沒有建立完成", "Mesh not completed")); go_mesh(); return;
+        default:
+          if (!pj.ok) ui.set_status(TR("網格沒有建立完成", "Mesh not completed"));
+          if (me_for_dg) { me_for_dg = false; go_dg(); } else go_mesh();   // v3.4.0
+          return;
       }
     }
     // The picture screen refreshes itself from tft_idle; the full redraw is only for changes
     if (!live(next_ms, job_pic() ? 30000 : 1000)) return;
+    // v3.2.40 fix: the text screens (heat / fit / countdown) were redrawn whole every second, so Cancel blinked.
+    // Whole only on a change above; the heat screen just refreshes its number line.
+    if (!job_pic() && !force) {
+      if (pj.stage == ProbeJob::AS_HEAT) {
+        char t[32];
+        if (pj.soak_s) sprintf_P(t, TR("還要 %u:%02u", "%u:%02u left"), unsigned(pj.soak_s / 60), unsigned(pj.soak_s % 60));   // drawn with F_M
+        else sprintf_P(t, PSTR("%d / %d°"), int(thermalManager.degBed()), int(thermalManager.degTargetBed()));
+        canvas(0, HEADER_H + 66, TFT_WIDTH, 32, C_BG);
+        text_c(0, 6, TFT_WIDTH, F_M, C_TEXT, C_BG, t);
+      }
+      return;
+    }
+    force = false;
     touch.clear();
     header(job_title(), job_noback);
     canvas(0, HEADER_H, TFT_WIDTH, TFT_HEIGHT - HEADER_H, C_BG);
@@ -300,8 +356,15 @@ namespace qqs {
       ask_box(TR("探頭一致性偏大", "Probe repeatability poor"), l1, TR("可能沒裝穩。要繼續嗎？", "Probe may be loose. Continue?"), no, gate_stop, yes, gate_go);
       return;
     }
-    if (!job_pic()) {                         // waiting for the tap / counting down
-      if (pj.stage == ProbeJob::AS_WAIT) {
+    if (!job_pic()) {                         // heating / waiting for the tap / counting down
+      if (pj.stage == ProbeJob::AS_HEAT) {    // v3.2.40
+        text_c(0, 24, TFT_WIDTH, F_L, C_ACCENT, C_BG, pj.soak_s ? TR("熱床穩定中", "Bed soaking") : TR("熱床加熱中", "Bed heating"));
+        if (pj.soak_s) sprintf_P(v, TR("還要 %u:%02u", "%u:%02u left"), unsigned(pj.soak_s / 60), unsigned(pj.soak_s % 60));   // drawn with F_M
+        else sprintf_P(v, PSTR("%d / %d°"), int(thermalManager.degBed()), int(thermalManager.degTargetBed()));
+        text_c(0, 72, TFT_WIDTH, F_M, C_TEXT, C_BG, v);
+        text_c(0, 104, TFT_WIDTH, F_S, C_MUTED, C_BG, TR("熱床要跟列印時一樣熱，量出來才準。", "The bed is measured hot, as when printing."));
+      }
+      else if (pj.stage == ProbeJob::AS_WAIT) {
         text_c(0, 24, TFT_WIDTH, F_L, C_ACCENT, C_BG, TR("請裝上探頭", "Fit the probe"));
         text_c(0, 72, TFT_WIDTH, F_M, C_TEXT, C_BG, TR("裝好後用手按一下探頭", "Then press the probe once by hand"));
         text_c(0, 104, TFT_WIDTH, F_S, C_MUTED, C_BG, TR("按下後噴頭會往上 5 mm，再倒數 5 秒開始。", "Nozzle goes up 5 mm, then a 5 s countdown."));
@@ -350,6 +413,17 @@ namespace qqs {
   static void go_heights() ;
   static void go_auto();
   static void go_rep()  { job_start('R', "M2007 R10"); }
+  // v3.4.0 (George): M48 from a host opens the same probe consistency job (P = samples, 2-10; X/Y/V/E/L/S ignored,
+  // always the centre); the result also goes back to the serial port as one line.
+  void m48_start() {
+    if (job_active()) { SERIAL_ECHOLNPGM("M48: not while printing"); return; }
+    if (!qqs_settings.probe_installed) { SERIAL_ECHOLNPGM("M48: probe not installed (Settings > Features)"); return; }
+    if (!nozzle_cool()) { SERIAL_ECHOLNPGM("M48: nozzle must be below 50C"); return; }
+    char cmd[16];
+    sprintf_P(cmd, PSTR("M2007 R%u"), unsigned(constrain(parser.intval('P', 10), 2, PRB_MAX)));
+    m48_ser = job_start('R', cmd);
+    SERIAL_ECHOLNPGM(m48_ser ? "M48: fit the probe and press it once (see the screen)" : "M48: busy");
+  }
   static void go_dcal();
 
   static void probe_screen() {
@@ -360,7 +434,7 @@ namespace qqs {
     if (!live(next_ms, 2000)) return;
 
     touch.clear();
-    header(TR("自動校準", "Auto Cal"), go_settings);
+    header(TR("自動校準", "Auto Cal"), go_calib);
     canvas(0, HEADER_H, TFT_WIDTH, 92, C_BG);
     char v[48], a[16], b[16];
 
@@ -382,7 +456,7 @@ namespace qqs {
     if (pj.done && pj.ok && pj.kind == 'R') {
       float lo = pj.z[0], hi = pj.z[0];
       for (uint8_t i = 1; i < pj.i; i++) { NOMORE(lo, pj.z[i]); NOLESS(hi, pj.z[i]); }
-      sprintf_P(v, TR("上次一致性：範圍 %s", "Last repeatability: %s"), f3s(b, hi - lo));
+      sprintf_P(v, TR("上次一致性：範圍 %s", "Last consistency: %s"), f3s(b, hi - lo));
       text(10, 68, F_S, C_DIM, C_BG, v);
     }
     else if (pj.done && pj.ok && pj.kind == 'C') {
@@ -393,14 +467,14 @@ namespace qqs {
     const bool en = can_start();
     Btn h; h.icon = &qqs_i18_arrows_vertical; h.label = TR("探頭高度", "Probe Z"); h.enabled = en;
     button(4, 126, 101, 52, h, go_heights);
-    Btn r; r.icon = &qqs_i18_refresh; r.label = TR("一致性", "Repeat"); r.enabled = en;
+    Btn r; r.icon = &qqs_i18_refresh; r.label = TR("一致性", "Consist."); r.enabled = en;
     button(110, 126, 101, 52, r, go_rep);
     Btn d; d.icon = &qqs_i18_target; d.label = TR("Delta 校準", "Delta cal"); d.enabled = en;
     button(216, 126, 100, 52, d, go_dcal);
     Btn au; au.icon = &qqs_i18_player_play; au.label = TR("一鍵校準＋網格", "One-Tap Cal + Mesh"); au.fg = C_ACCENT; au.border = C_ACCENT;
     au.enabled = nozzle_cool() && !job_active() && !pj.running;
     button(4, 184, 207, 52, au, go_auto);
-    Btn m; m.icon = &qqs_i18_grid_dots; m.label = TR("自動網格", "Mesh");
+    Btn m; m.icon = &qqs_i18_grid_dots; m.label = TR("檢視網格", "View Mesh");   // v3.2.40: it only opens the mesh page
     button(216, 184, 100, 52, m, go_mesh);
   }
 
@@ -426,34 +500,49 @@ namespace qqs {
     header(TR("探頭高度", "Probe Z"), go_probe);
     canvas(0, HEADER_H, TFT_WIDTH, 146, C_BG);
     char v[48], a[16];
-    text(10, 4,  F_S, C_WARN, C_BG, TR("先做過手動校準：中心的 Z0 要準。", "Do Manual Cal first: center Z0 must be right."));
-    text(10, 26, F_S, C_TEXT, C_BG, TR("1. 按「開始」：歸零後請裝上探頭、按一下。", "1. Tap Start: homes; fit the probe, press it."));
-    text(10, 44, F_S, C_TEXT, C_BG, TR("2. 量 5 次確認探頭裝穩，再量中心；取下探頭。", "2. 5 probes check it, then center; remove it."));
-    text(10, 62, F_S, C_TEXT, C_BG, TR("3. 噴嘴停在中心上方 1 mm，", "3. Nozzle stops 1 mm over center;"));
-    text(10, 80, F_S, C_TEXT, C_BG, TR("    用紙片調到拉紙有一點阻力，按「好了」。", "    paper drags a little, tap Done."));
+    text(10, 4,  F_S, C_MUTED, C_BG, TR("目前的探頭偏移或高度不準也能用。", "Works even if the probe offset is off."));
+    // v3.2.46: George's wording (zh 3 lines, en 4); an empty line is skipped
+    const char * const st[4] = {
+      TR("1. 待床加熱完成，裝妥探頭後，再按一下探頭", "1. Wait for the bed to heat. Fit the probe,"),
+      TR("2. 等待機台停止，彈出提示", "    then press it once."),
+      TR("3. 移除探頭，再以紙完成最終歸零", "2. Wait until it stops and a prompt appears."),
+      TR("", "3. Remove the probe and finish with the paper test."),
+    };
+    for (uint8_t i = 0, y = 26; i < 4; i++) if (*st[i]) { text(10, y, F_S, C_TEXT, C_BG, st[i]); y += 18; }
     sprintf_P(v, TR("目前 M851 Z　%s", "Now M851 Z  %s"), f2(a, probe.offset.z));
     text(10, 108, F_S, C_MUTED, C_BG, v);
     if (!nozzle_cool()) hot_line(126);
     Btn s; s.icon = &qqs_i18_player_play; s.label = TR("開始", "Start"); s.fg = C_ACCENT; s.border = C_ACCENT; s.enabled = can_start();
     button(4, 182, 312, 54, s, ph_start);
   }
-  static void go_heights() { if (can_start()) ui.goto_screen(ph_intro_screen); }
+  // v3.4.1 (George: the wizard's Probe Height step did nothing right after the hotend PID): a hot nozzle used to
+  // make this a silent no-op; now the page opens, cools (hotend off, part fan) and shows the temperature line,
+  // Start stays grey until it is below PROBE_MAX_NOZZLE.
+  static void go_heights() {
+    if (!qqs_settings.probe_installed || job_active() || pj.running) return;
+    cool_start();
+    ui.goto_screen(ph_intro_screen);
+  }
 
-  static void ph_cancel() { if (run("M2006 S0")) go_probe(); }
+  static void ph_cancel() { if (run("M2006 S0\nM2006 B")) go_probe(); }
 
+  // v3.2.40: from the probe-touch height (one probe length up) down to 40 below Z0 (H may be off too)
   static void ph_adj(const float d) {
-    const float z = constrain(ph_z + d, -2.0f, 5.0f);
+    const float z = constrain(ph_z + d, -40.0f, pj.trig_z + 5.0f);
     char cmd[32], a[16];
-    sprintf_P(cmd, PSTR("M2006 Z%s"), f2(a, z));
+    sprintf_P(cmd, PSTR("M2006 F Z%s"), f2(a, z));
     if (run(cmd)) ph_z = z;
     redraw();
   }
-  static void ph_m50() { ph_adj(-0.5f); }
+  static void ph_m50() { ph_adj(-1.0f); }
   static void ph_m10() { ph_adj(-0.1f); }
   static void ph_m02() { ph_adj(-0.02f); }
   static void ph_p02() { ph_adj(+0.02f); }
   static void ph_p10() { ph_adj(+0.1f); }
-  static void ph_p50() { ph_adj(+0.5f); }
+  static void ph_p50() { ph_adj(+1.0f); }
+  // "Down to 2 mm over the bed": where the probe put the bed + 2. Safe only when the old M851 is roughly right
+  // (a probe 3+ mm shorter than M851 says would put this into the bed): the step buttons are always safe.
+  static void ph_near() { ph_adj(pj.measured + 2.0f - ph_z); }
 
   static float ph_new = 0;
   static void ph_result_screen();
@@ -474,18 +563,20 @@ namespace qqs {
     text_c(0, 0, TFT_WIDTH, F_XL, C_TEXT, C_BG, f2(a, ph_z));
     const bool busy = queue.has_commands_queued() || planner.has_blocks_queued();
     text_c(0, 48, TFT_WIDTH, F_S, busy ? C_WARN : C_MUTED, C_BG, busy ? TR("移動中…", "Moving…") : TR("噴嘴高度 Z：調到拉紙有一點阻力", "Nozzle Z: paper drags a little"));
-    static const char * const lab[6] = { "−0.5", "−0.1", "−0.02", "+0.02", "+0.1", "+0.5" };
+    static const char * const lab[6] = { "−1", "−0.1", "−0.02", "+0.02", "+0.1", "+1" };
     static const screenFunc_t cb[6] = { ph_m50, ph_m10, ph_m02, ph_p02, ph_p10, ph_p50 };
     for (uint8_t i = 0; i < 6; i++) { Btn b_; b_.label = lab[i]; button(4 + i * 53, 124, 49, 50, b_, cb[i]); }
-    Btn c; c.icon = &qqs_i18_x; c.label = TR("放棄", "Quit"); button(4, 180, 154, 56, c, ph_cancel);
+    Btn c; c.icon = &qqs_i18_x; c.label = TR("放棄", "Quit"); button(4, 180, 101, 56, c, ph_cancel);
+    Btn n; n.label = TR("床上 2 mm", "Bed +2"); n.sub = TR("偏移準時用", "if offset OK"); n.enabled = !busy && ph_z > pj.measured + 2.05f;
+    button(110, 180, 101, 56, n, ph_near);
     Btn d; d.icon = &qqs_i18_check; d.label = TR("好了", "Done"); d.fg = C_OK; d.border = C_OK; d.enabled = !busy;
-    button(162, 180, 154, 56, d, ph_done);
+    button(216, 180, 100, 56, d, ph_done);
   }
 
   static void ph_save() {
     char cmd[48], a[16];
-    sprintf_P(cmd, PSTR("M851 Z%s\nM2006 S0\nM500"), f2(a, ph_new));
-    if (run(cmd)) { ui.set_status(TR("探頭高度已存", "Probe height saved")); go_probe(); }
+    sprintf_P(cmd, PSTR("M851 Z%s\nM2006 S0\nM2006 B\nM500"), f2(a, ph_new));
+    if (run(cmd)) { ui.set_status(TR("探頭高度已存", "Probe height saved")); wz_event(S_PH, true); go_probe(); }
   }
 
   static void ph_result_screen() {
@@ -528,7 +619,7 @@ namespace qqs {
     ui.defer_status_screen();
     if (!live(next_ms, 60000)) return;
     touch.clear();
-    header(TR("探頭一致性", "Probe Repeatability"), go_probe);
+    header(TR("探頭一致性", "Probe Consistency"), go_probe);
     canvas(0, HEADER_H, TFT_WIDTH, 146, C_BG);
     char v[48], a[16];
     if (!pj.ok || pj.i < 2) {
@@ -578,9 +669,10 @@ namespace qqs {
     header(TR("Delta 自動校準", "Delta Auto Cal"), go_probe);
     canvas(0, HEADER_H, TFT_WIDTH, 92, C_BG);
     char v[48], a[16], b[16];
-    text(10, 4,  F_S, C_TEXT, C_BG, TR("用探頭量多點，自動算 H、三塔、半徑、塔角。", "Probes many points: H, towers, radius, angles."));
-    text(10, 22, F_S, C_TEXT, C_BG, TR("第一層偏移會保留。先做好「探頭高度」。", "First-layer offset kept. Do Probe Height first."));
-    text(10, 40, F_S, C_MUTED, C_BG, TR("歸零後裝探頭，量 5 次確認裝穩。", "Homes, fit probe, 5 probes check it."));
+    // v3.2.47 (George: unclear in both languages; fitting / pressing the probe is told by the gate screens after Start)
+    text(10, 4,  F_S, C_TEXT, C_BG, TR("用探頭量多個點，自動調整機台幾何", "Probes many points and adjusts the delta"));
+    text(10, 22, F_S, C_TEXT, C_BG, TR("（高度、塔柱偏移、半徑、塔角）", "geometry (height, endstops, radius, angles)."));
+    text(10, 40, F_S, C_MUTED, C_BG, TR("先做好「探頭高度」；第一層偏移不變", "Do Probe Height first. Z offset is kept."));
     sprintf_P(v, TR("目前 H %s　R %s", "Now H %s  R %s"), f2(a, delta_height), f2(b, delta_radius));
     text(10, 66, F_S, C_DIM, C_BG, v);
     Btn p3; p3.label = TR("7 點", "7 points"); p3.sub = TR("中心、三塔、對面", "Ctr+towers+opp."); if (dc_points == 3) { p3.fg = C_ACCENT; p3.border = C_ACCENT; }
@@ -665,9 +757,12 @@ namespace qqs {
     button(4, 182, 312, 54, s, au_start);
   }
   static void go_auto() { ui.goto_screen(au_intro_screen); }
+  void wz_go_heights() { go_heights(); }
+  void wz_go_auto() { cool_start(); go_auto(); }
 
   static void au_undo() { if (run("M2007 U")) { ui.set_status(TR("已讀回存檔的值", "Saved values reloaded")); go_probe(); } }
-  static void au_save() { if (run("M500")) { ui.set_status(TR("校準和網格已存", "Calibration and mesh saved")); go_mesh(); } }
+  // v3.2.45: the save is confirmed on the mesh page's Save button (… then 已存), plus a note: no status line there
+  static void au_save() { save_queued(); wz_event(S_AUTO, true); mesh_note(TR("校準和網格一起存檔，結果看「存檔」鍵", "Saving cal + mesh: see the Save key")); go_mesh(); }
 
   static void au_result_screen() {
     static millis_t next_ms = 0;
@@ -721,22 +816,30 @@ namespace qqs {
   // =========================================================================
 
   static void me_build()  { job_start('M', "M2007 M"); }
+  void dg_start_probe() { me_for_dg = job_start('M', "M2007 M"); }
+  bool dg_can_probe() { return can_start(); }
   static void me_toggle() { if (run(planner.leveling_active ? "M420 S0" : "M420 S1")) ui.set_status(planner.leveling_active ? TR("網格關閉", "Mesh off") : TR("網格使用中", "Mesh active")); redraw(); }
-  static void me_save()   { if (run("M500")) ui.set_status(TR("網格已存", "Mesh saved")); redraw(); }
+  // v3.2.45 (George: "pressing Save shows nothing"): the mesh page has no status line, so "網格已存" was never seen.
+  // Save now uses the settings pages' button feedback (… while M500 runs, then green 已存 / red 失敗 + beep). It is
+  // M500: everything in RAM is saved (mesh and its on/off, geometry, probe height, ...), not just the mesh.
+  static void me_save()   { save_queued(); wz_event(S_MM, true); }
+  static const char *mn_msg = nullptr; static millis_t mn_ms = 0;
+  void mesh_note(const char *m) { mn_msg = m; mn_ms = millis(); }
 
   static void mesh_screen() {
     static millis_t next_ms = 0;
     ui.defer_status_screen();
     if ((probe_poll() && prb_seen && !pj.running) | cool_tick()) redraw();
+    save_feedback_poll();                         // v3.2.45
     if (!live(next_ms, 2000)) return;
     touch.clear();
-    header(TR("自動網格", "Mesh"), go_settings);
+    header(TR("網格", "Mesh"), go_calib);
     canvas(0, HEADER_H, TFT_WIDTH, 152, C_BG);
     char v[48], a[16];
 
     if (!bedlevel.has_mesh()) {
       text_c(0, 50, TFT_WIDTH, F_M, C_MUTED, C_BG, TR("還沒有網格", "No mesh yet"));
-      text_c(0, 84, TFT_WIDTH, F_S, C_DIM, C_BG, TR("按「建立網格」用探頭量整個熱床（約 10 分鐘）。", "Build Mesh probes the whole bed (~10 min)."));
+      text_c(0, 84, TFT_WIDTH, F_S, C_DIM, C_BG, TR("按「建立網格」用探頭量整個熱床（約 10 分鐘）。", "Auto probes the whole bed (~10 min)."));
     }
     else {
       // 9 x 9 cells, +Y up. Points outside the probing radius were extrapolated: dim.
@@ -754,18 +857,36 @@ namespace qqs {
           text_c(X0 + i * CW, Y0 + (GRID_MAX_POINTS_Y - 1 - j) * CH, CW, F_S, c, C_BG, f2s(a, z));
         }
       char r[16];
-      sprintf_P(v, TR("範圍 %s　%s", "Range %s  %s"), f2s(r, hi - lo) + 1, planner.leveling_active ? TR("使用中", "Active") : TR("關閉", "Off"));
-      text_c(0, 132, TFT_WIDTH, F_S, planner.leveling_active ? C_OK : C_WARN, C_BG, v);
+      // v3.2.45: right after the manual mesh the page opens while the finish (leave the frame, home, M420 S1) still
+      // runs, and homing turns leveling off for a while: it read "Off" (and Save then could store it off). Say busy.
+      const bool busy = queue.has_commands_queued();
+      sprintf_P(v, TR("範圍 %s　%s", "Range %s  %s"), f2s(r, hi - lo) + 1, busy ? TR("忙碌中，請稍候", "Busy, please wait") : planner.leveling_active ? TR("使用中", "Active") : TR("關閉", "Off"));
+      // v3.2.45: what just happened (manual mesh done, cancelled, saving) takes the range line for 8 s: the canvas
+      // ends right above the buttons, there is no other line
+      if (mn_msg && ELAPSED(millis(), mn_ms + 8000)) mn_msg = nullptr;
+      if (mn_msg) text_c(0, 132, TFT_WIDTH, F_S, C_OK, C_BG, mn_msg);
+      else text_c(0, 132, TFT_WIDTH, F_S, busy ? C_DIM : planner.leveling_active ? C_OK : C_WARN, C_BG, v);
     }
 
+    // v3.2.44: four buttons (manual mesh added), 75 px each
     const bool en = can_start();
-    Btn b; b.icon = &qqs_i18_grid_dots; b.label = TR("建立網格", "Build Mesh"); b.enabled = en;
-    if (!en && !pj.running) { b.icon = nullptr; b.sub = !qqs_settings.probe_installed ? TR("沒有設定探頭", "No probe set") : TR("噴嘴降溫中", "Nozzle cooling"); }
-    button(4, 186, 101, 50, b, me_build);
-    Btn t; t.icon = &qqs_i18_toggle_right; t.label = planner.leveling_active ? TR("關閉網格", "Mesh Off") : TR("使用網格", "Use Mesh"); t.enabled = bedlevel.has_mesh() && !job_active();
-    button(110, 186, 101, 50, t, me_toggle);
-    Btn s; s.icon = &qqs_i18_device_floppy; s.label = TR("存檔", "Save"); s.enabled = bedlevel.has_mesh() && !job_active();
-    button(216, 186, 100, 50, s, me_save);
+    Btn b; b.icon = &qqs_i18_grid_dots; b.label = TR("建立網格", "Auto"); b.enabled = en;
+    if (!en && !pj.running) { b.icon = nullptr; b.sub = !qqs_settings.probe_installed ? TR("沒有探頭", "No probe") : TR("降溫中", "Cooling"); }
+    button(4, 186, 75, 50, b, me_build);
+    Btn m; m.icon = &qqs_i18_grid_dots; m.label = TR("手動網格", "Manual"); m.enabled = !job_active() && !pj.running;
+    button(83, 186, 75, 50, m, go_mm);
+    const bool qbusy = queue.has_commands_queued();
+    Btn t; t.icon = &qqs_i18_toggle_right; t.label = planner.leveling_active ? TR("關閉網格", "Mesh Off") : TR("使用網格", "Mesh On"); t.enabled = bedlevel.has_mesh() && !job_active() && !qbusy;
+    button(162, 186, 75, 50, t, me_toggle);
+    save_button(241, 186, 75, 50, me_save, bedlevel.has_mesh() && !job_active() && !qbusy, &qqs_i18_device_floppy);
+  }
+
+  // v3.2.46: from Checks. Straight into the test when it can start; otherwise the Auto Cal page (it shows why: cooling)
+  void go_probe_rep() {
+    if (job_active()) { ui.set_status(TR("列印中不能校準", "Not while printing")); redraw(); return; }
+    cool_start();
+    if (can_start()) { prb_seen = false; prb_fresh = true; go_rep(); }
+    else go_probe();
   }
 
   void go_mesh() {

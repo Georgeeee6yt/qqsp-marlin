@@ -37,6 +37,9 @@
 #include "endstops.h"
 #include "stepper.h"
 #include "../lcd/marlinui.h"
+#if ENABLED(QQS_UI)
+  #include "../lcd/tft/qqs/qqs_settings.h"   // TR(), QQS_SERIAL_LOG (v3.2.45)
+#endif
 #include "../MarlinCore.h"
 
 #if HAS_BED_PROBE
@@ -233,7 +236,7 @@ void forward_kinematics(const_float_t z1, const_float_t z2, const_float_t z3) {
 #define QQS_HOME_SPREAD_WARN  0.05f  // mm: status-line warning above this
 float qqs_home_spread[3];            // last homing: max - min of the three touches per tower (mm)
 
-static bool qqs_tower_pin(const uint8_t i) {
+bool qqs_tower_pin(const uint8_t i) {
   switch (i) {
     case 0:  return READ(X_MAX_PIN) != X_MAX_ENDSTOP_INVERTING;
     case 1:  return READ(Y_MAX_PIN) != Y_MAX_ENDSTOP_INVERTING;
@@ -244,7 +247,7 @@ static bool qqs_tower_pin(const uint8_t i) {
 // v3.2.34: "pressed" only when the pin reads pressed 8 times over ~8 ms. One read used to be enough, and a single
 // glitch at the start of homing made that tower sit out the long climb (George 2026-12-05: Y and Z went up,
 // X stayed low, then the 6 mm slow touch could not reach and it was Homing Failed).
-static bool qqs_tower_at_switch(const uint8_t i) {
+bool qqs_tower_at_switch(const uint8_t i) {
   LOOP_L_N(k, 8) {
     if (!qqs_tower_pin(i)) return false;
     if (k < 7) delay(1);
@@ -350,10 +353,16 @@ static void qqs_home_towers() {
     if (ABS(to_median[i]) > 1) to_median[i] = 0;                          // nonsense: keep the last touch
   }
   if (worst > QQS_HOME_SPREAD_WARN) {
-    char m[48]; static const char tw[3] = { 'X', 'Y', 'Z' };
-    sprintf_P(m, PSTR("歸零：%c 塔開關不穩 %d.%02d"), tw[worst_i], int(worst), int(worst * 100 + 0.5f) % 100);   // drawn with F_S
+    static const char tw[3] = { 'X', 'Y', 'Z' };
+    // v3.2.45: it is not always the switch (a worn belt, a loose carriage give the same spread); bilingual;
+    // the serial line only in the diagnostic build (a host such as Pronterface shows every line)
+    char m[64];
+    sprintf_P(m, TR("%c 塔歸零不穩 %d.%02d：請排查傳動機構", "%c homing spread %d.%02d: check drive"),
+              tw[worst_i], int(worst), int(worst * 100 + 0.5f) % 100);   // drawn with F_S
     ui.set_status(m);
-    SERIAL_ECHOLNPGM("QQS home: tower ", AS_CHAR(tw[worst_i]), " switch spread ", worst);
+    #if QQS_SERIAL_LOG
+      SERIAL_ECHOLNPGM("QQS home: tower ", AS_CHAR(tw[worst_i]), " switch spread ", worst);
+    #endif
   }
   // M666: each tower ends that far below its switch (Marlin does it per tower in homeaxis)
   float adj[3];

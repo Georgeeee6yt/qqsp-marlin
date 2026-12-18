@@ -27,6 +27,10 @@
 
 #include "gcode.h"
 #include "../feature/qqs_perf.h"
+#if ENABLED(QQS_UI) && DISABLED(Z_MIN_PROBE_REPEATABILITY_TEST)
+  namespace qqs { void m48_start(); }
+#endif
+
 GcodeSuite gcode;
 
 #if ENABLED(WIFI_CUSTOM_COMMAND)
@@ -603,6 +607,8 @@ void GcodeSuite::process_parsed_command(const bool no_ok/*=false*/) {
 
       #if ENABLED(Z_MIN_PROBE_REPEATABILITY_TEST)
         case 48: M48(); break;                                    // M48: Z probe repeatability test
+      #elif ENABLED(QQS_UI)
+        case 48: qqs::m48_start(); break;                         // v3.4.0: M48 P<n> = the probe consistency page
       #endif
 
       #if ENABLED(SET_PROGRESS_MANUALLY)

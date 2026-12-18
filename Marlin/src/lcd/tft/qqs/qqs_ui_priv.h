@@ -16,6 +16,9 @@ namespace qqs {
   void ex_poll();                        // qqs_ui_tools.cpp: extruder-page test clean-up (called from sys_poll)
   inline void redraw() { ui.refresh(LCDVIEW_REDRAW_NOW); }
   inline bool job_active() { return printJobOngoing() || card.isFileOpen(); }
+  // v3.4.4: G-code running or moves queued (homing from any source, jogging...). SD mounts and
+  // tools that drive the motors wait for this to clear. true + "Busy" status when busy.
+  bool busy_refuse();
 
   // For screens with live values / background logic: keeps the handler being called and
   // asks for a redraw every `period` ms. Returns whether this call should draw.
@@ -26,27 +29,55 @@ namespace qqs {
   char *f2(char *o, const float v);
 
   void go_settings();
-  void go_info();
+  void go_info();                           // v3.2.46: the Firmware page
+  void go_calib();                          // v3.2.46: settings groups
+  void go_checks();
 
   // qqs_ui_tools.cpp
   void go_zoff();
   void go_cal();
+  void go_mm();                             // v3.2.44: manual (paper) mesh, the calibration wizard on the G29 grid
   void go_sensors();
   void open_bs_prompt(const float total);   // end of a print with Z babystepping: offer to keep it
-  void info_tabs(const uint8_t tab);        // tab strip under the header on the info pages: 0 info, 1 sensors, 2 Wi-Fi
+  void go_endstop_rep();                    // v3.2.46: endstop repeatability straight from Checks
   void go_wifi();
+  void go_fwm_info();                       // v3.2.46: module firmware page opened from the Firmware page (back goes there)
   // Save button with its own feedback (pages without a status line)
   void save_feedback(const bool ok);
   void save_feedback_poll();
-  void save_button(const int16_t x, const int16_t y, const int16_t w, const int16_t h, screenFunc_t cb, const bool enabled = true);
+  void save_button(const int16_t x, const int16_t y, const int16_t w, const int16_t h, screenFunc_t cb, const bool enabled = true,
+                   const qqs_bitmap_t *icon = nullptr);
+  void save_queued();                          // v3.2.45: M500 through the queue; save_button shows … then 已存 / 失敗
+  void mesh_note(const char *m);               // v3.2.45: a line on the mesh page for 8 s (it has no status line)
   void sensor_poll();                       // from tft_idle: count endstop edges while the sensor page is open
   void go_term();
   void go_pid();
+  void go_pid_run(const bool bed);          // v3.3.3: open the PID page and start hotend / bed tuning
   void go_params();
   void go_toggles();
   // qqs_ui_probe.cpp (v3.3)
   void go_probe();
   void go_mesh();
+  void go_probe_rep();                      // v3.2.46: probe repeatability from Checks
+  // qqs_ui_drv.cpp (v3.2.39): motor direction test, TMC / A4988 bin swap
+  void go_drv_test();
+  // qqs_ui_wz.cpp (v3.3.0): tuning wizard. The pages report a finished (saved) step with wz_event; the back
+  // buttons that lead to Settings / Calibrate / Checks come back to the wizard while it runs (wz_back).
+  enum : uint8_t { S_REP, S_PIDH, S_PIDB, S_PH, S_AUTO, S_Z0, S_CAL, S_MM, S_FIRST, S_ESTEP, S_COUNT };
+  void go_wz();
+  // qqs_ui_dg.cpp (v3.4.0): drive check (probe mesh vs paper points, per tower)
+  void go_dg();
+  void go_dg_result();
+  void go_mm_dg();                            // qqs_ui_tools.cpp: the 25 paper points
+  void dg_start_probe();                      // qqs_ui_probe.cpp: G29 from the drive check page
+  bool dg_can_probe();                        // probe fitted, nozzle cool, nothing running
+  void wz_event(const uint8_t step, const bool ok);
+  bool wz_back();
+  bool wz_running();
+  void wz_poll();
+  bool wz_boot();
+  bool drv_boot();
+  void drv_poll();
 
   // qqs_anim2.cpp: the probe / PID animations (base picture + slots, see qqs_tools/anim2/gen_anim2.py)
   struct Anim2 {

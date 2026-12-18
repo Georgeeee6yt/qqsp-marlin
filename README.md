@@ -2,7 +2,7 @@
 
 給 **FLSUN QQ-S Pro**（Delta，HiSpeed 主板）的 Marlin 韌體：中英文觸控介面、原廠 MKS Wi-Fi 模組照常可用，校準、網格、檢測都在螢幕上完成，不用接電腦。
 
-- **目前版本：v3.4.3**　[下載（Releases）](https://github.com/Georgeeee6yt/qqsp-marlin/releases)
+- **目前版本：v3.4.4**　[下載（Releases）](https://github.com/Georgeeee6yt/qqsp-marlin/releases)
 - 各版本與 commit 的對照：[`VERSIONS.md`](VERSIONS.md)
 - English: see [English quick guide](#english-quick-guide) below.
 
@@ -126,7 +126,7 @@ pio run -e flsun_hispeedv1
 # 產出 .pio/build/flsun_hispeedv1/Robin_mini.bin
 ```
 
-- Flash 上限 491,520 bytes（512 KB 扣掉 bootloader 28 KB 和 EEPROM 4 KB），v3.4.3 用了約 486 KB，幾乎滿了。看 bin 檔大小就好，pio 顯示的百分比不準。
+- Flash 上限 491,520 bytes（512 KB 扣掉 bootloader 28 KB 和 EEPROM 4 KB），v3.4.4 用了約 486 KB，幾乎滿了。看 bin 檔大小就好，pio 顯示的百分比不準。
 - 中文字型由 `qqs_tools/gen_assets.py` 從原始碼實際用到的字產生，加了新字要重新產生。
 - `M2011`：效能量測（步進中斷、planner 的 CPU 用量）。
 

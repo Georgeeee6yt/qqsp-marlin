@@ -17,8 +17,9 @@
 #include "../../../gcode/gcode.h"
 #include "../../../gcode/parser.h"
 #include "../../../module/probe.h"
+#include "../../../module/temperature.h"
 #include "../../../MarlinCore.h"
-#if HAS_BUZZER
+#if HAS_SOUND
   #include "../../../libs/buzzer.h"
 #endif
 #include "../../../feature/bedlevel/bedlevel.h"
@@ -155,7 +156,7 @@ namespace qqs {
         LOOP_L_N(k, N + 1) A[q][k] -= f * A[c][k];
       }
     }
-    LOOP_L_N(i, N) w[i] = A[i][N] / A[i][i];
+    LOOP_L_N(i, N) { w[i] = A[i][N] / A[i][i]; if (!isfinite(w[i])) return false; }   // v3.3.1: NaN passes the pivot test
     return true;
   }
   float tps_at(const float *px, const float *py, const float *w, const uint8_t n, const float x, const float y) {
@@ -222,7 +223,9 @@ namespace qqs {
     LOOP_ABC(i) { cal_res.adj[i] = p.adj[i] - k; cal_res.ang[i] = p.ang[i]; }
     cal_res.H = p.H - k + probe_z();
     cal_res.R = p.R;
-    // Sanity: refuse wild answers (bad measurements)
+    // Sanity: refuse wild answers (bad measurements). v3.3.1: NaN / Inf first (every comparison with NaN is false)
+    if (!isfinite(cal_res.H) || !isfinite(cal_res.R) || !isfinite(cal_res.resid_max)) return false;
+    LOOP_ABC(i) if (!isfinite(cal_res.adj[i]) || !isfinite(cal_res.ang[i])) return false;
     if (ABS(cal_res.H - delta_height) > 5 || ABS(cal_res.R - delta_radius) > 5) return false;
     LOOP_ABC(i) if (cal_res.adj[i] < -5 || ABS(cal_res.ang[i]) > 3) return false;
     return true;
@@ -301,6 +304,7 @@ void qqs_M2005() {
 // v3.2.28: the paper test runs with bed leveling off (a mesh would shift every point); on the way out leveling goes
 // back to how it was, or on, if M2006 M has just made a mesh.
 static bool cal_lev_was = false;
+TERN_(HAS_SOFTWARE_ENDSTOPS, static bool cal_se_was = true);
 
 static void cal_frame(const bool enter) {
   if (enter == cal_active) return;
@@ -311,6 +315,14 @@ static void cal_frame(const bool enter) {
   recalc_delta_settings();
   cal_active = enter;
   TERN_(HAS_SOFTWARE_ENDSTOPS, soft_endstop._loose = enter);   // the paper test may go below Z0 (down to -2)
+  // v3.3.2 fix (George: below Z0 every paper step went up to Z0 first, then down): on a delta
+  // do_blocking_move_to() makes a (zero length) XY move that goes through apply_motion_limits(), which looks at
+  // soft_endstop._enabled only, not _loose, and clamps Z to 0. Off in the calibration frame: M2006 keeps its own
+  // floor (-2, -40 for the probe height step) and do_blocking_move_to() still checks the reach.
+  #if HAS_SOFTWARE_ENDSTOPS
+    if (enter) { cal_se_was = soft_endstop._enabled; soft_endstop._enabled = false; }
+    else soft_endstop._enabled = cal_se_was;
+  #endif
   #if HAS_LEVELING
     if (!enter) set_bed_leveling_enabled(cal_lev_was);   // G28 after this keeps it (RESTORE_LEVELING_AFTER_G28)
   #endif
@@ -339,13 +351,44 @@ static void cal_make_mesh() {
 
 // Travel at Z5 (coming down from the top after G28 at the centre first: the towers' points
 // aren't reachable up there), then down to z.
-static void go_point(const uint8_t i, const float z, const float approach_fr) {
+static void go_xy(const float x, const float y, const float z, const float approach_fr) {
   constexpr float travel = 5;
   if (current_position.z > travel + 0.01f) do_blocking_move_to_z(travel, 50);
   else if (current_position.z < travel)    do_blocking_move_to_z(travel, 10);
-  do_blocking_move_to_xy(cal_pts[i][0], cal_pts[i][1], 80);
+  do_blocking_move_to_xy(x, y, 80);
   do_blocking_move_to_z(z, approach_fr);
 }
+static void go_point(const uint8_t i, const float z, const float approach_fr) { go_xy(cal_pts[i][0], cal_pts[i][1], z, approach_fr); }
+
+#if ENABLED(AUTO_BED_LEVELING_BILINEAR)
+namespace qqs {
+  float mm_z[GRID_MAX_POINTS_X][GRID_MAX_POINTS_Y];
+  float dg_pz[GRID_MAX_POINTS_X][GRID_MAX_POINTS_Y];
+  float dg_pz_sig = 0, dg_mm_sig = 0;
+  bool dg_pz_ok = false, dg_mm_ok = false;
+  // v3.4.0: one number for the geometry both drive-check data sets were measured with (H without the layer offset,
+  // radius, rods, endstop offsets, angle trims); any calibration in between changes it.
+  float geo_sig() {
+    const float h = delta_height - (cal_active ? qqs_settings.layer_offset : 0);
+    return h + delta_radius * 3 + delta_diagonal_rod * 7
+         + delta_endstop_adj.a * 11 + delta_endstop_adj.b * 13 + delta_endstop_adj.c * 17
+         + delta_tower_angle_trim.a * 19 + delta_tower_angle_trim.b * 23 + delta_tower_angle_trim.c * 29;
+  }
+}
+// M2006 W (v3.2.44): the manual mesh. Same grid as G29 on this delta; the cells the UI left NAN are extrapolated
+// from the measured ones, like G29 does with the points out of the probe's reach.
+static void mm_make_mesh() {
+  constexpr float lim = DELTA_PRINTABLE_RADIUS - (PROBING_MARGIN);
+  const xy_pos_t spacing = { 2 * lim / (GRID_MAX_POINTS_X - 1), 2 * lim / (GRID_MAX_POINTS_Y - 1) }, start = { -lim, -lim };
+  bedlevel.set_grid(spacing, start);
+  GRID_LOOP(x, y) bedlevel.z_values[x][y] = qqs::mm_z[x][y];
+  bedlevel.extrapolate_unprobed_bed_level();
+  bedlevel.refresh_bed_level();
+  cal_lev_was = true;                            // cal_frame(false) turns it on
+}
+#endif
+
+static void bed_back();   // v3.2.40, M2007 section
 
 void qqs_M2006() {
   planner.synchronize();
@@ -353,6 +396,8 @@ void qqs_M2006() {
   if (parser.seen('S')) {                       // enter / leave
     cal_frame(parser.value_bool());
     gcode.process_subcommands_now(F("G28"));
+    // v3.3.1 T: then straight down to Z<T> at travel speed, absolute whatever G90 / G91 is (wizard rough Z0)
+    if (parser.seenval('T')) do_blocking_move_to_z(parser.value_linear_units(), 50);
     return;
   }
 
@@ -371,17 +416,39 @@ void qqs_M2006() {
     return;
   }
 
+  if (parser.seen_test('B')) { bed_back(); return; }   // v3.2.40: probe height done (the bed the job raised)
+
+  if (parser.seen_test('W')) {                  // v3.2.44: manual mesh from qqs::mm_z (before M2006 S0)
+    TERN_(AUTO_BED_LEVELING_BILINEAR, mm_make_mesh());
+    return;
+  }
+
+  // v3.3.0 Q: tuning wizard path B, rough Z0 before the manual calibration (it travels at Z5 and drops to Z1.5:
+  // an H that is 1.5 mm off is already in the bed). In the calibration frame: the paper found the bed at this Z,
+  // so make it Z0 by moving H; leaving the frame (S0) homes.
+  if (parser.seen_test('Q')) {
+    if (qqs::cal_active && all_axes_homed()) { delta_height -= current_position.z; recalc_delta_settings(); }
+    return;
+  }
+
   if (!all_axes_homed()) gcode.process_subcommands_now(F("G28"));
-  const float z = parser.seenval('Z') ? _MAX(-2.0f, parser.value_float()) : 1.5f;
+  // v3.2.40 F: probe height paper step, which starts a probe length up and may need well below Z0 (wrong H)
+  const float z = parser.seenval('Z') ? _MAX(parser.seen_test('F') ? -40.0f : -2.0f, parser.value_float()) : 1.5f;
+
+  // v3.2.44: X and Y given = a free point (manual mesh) instead of calibration point P / R <i>
+  const bool xy = parser.seenval('X') && parser.seenval('Y');
+  const float px = xy ? parser.floatval('X') : 0, py = xy ? parser.floatval('Y') : 0;
 
   if (parser.seenval('R')) {                    // re-home and come back to the same height
     const uint8_t i = _MIN(parser.value_byte(), CAL_MAX_PTS - 1);
     do_blocking_move_to_z(_MAX(current_position.z, 5.0f), 10);
     gcode.process_subcommands_now(F("G28"));
-    go_point(i, z + 1, 10);
+    if (xy) go_xy(px, py, z + 1, 10); else go_point(i, z + 1, 10);
     do_blocking_move_to_z(z, 1);
     return;
   }
+
+  if (xy) { go_xy(px, py, z, 10); return; }     // go to a free point
 
   if (parser.seenval('P')) {                    // go to a point
     go_point(_MIN(parser.value_byte(), CAL_MAX_PTS - 1), z, 10);
@@ -399,7 +466,9 @@ void qqs_M2006() {
 
 namespace qqs { ProbeJob pj; }
 float qqs_g33_sd = NAN;   // set by G33 when it reports "Calibration OK"
+bool qqs_g29_new = false; // v3.3.1: set by G29 when it copies a new mesh in
 bool qqs_probe_hold = false;   // M2007 A: probe stays "deployed" (probe.cpp skips deploy / stow)
+bool qqs_wz_notap = false;     // v3.3.0: tuning wizard path A after Probe Height: the next gate skips the tap
 volatile uint16_t qqs_probe_n = 0;
 
 namespace qqs { MeshProgress mp; }
@@ -427,8 +496,22 @@ void qqs_g29_done(const uint8_t ix, const uint8_t iy) {
 static void pj_begin(const char kind) {
   pj.kind = kind; pj.ok = false; pj.done = false; pj.running = true;
   pj.start_ms = millis(); pj.end_ms = 0;
+  pj.gate = ProbeJob::GATE_OK; pj.bed0 = -1; pj.soak_s = 0;
 }
+// v3.2.40: the bed back to its target from before the job ('P' that worked: after the paper step, M2006 B)
+static void bed_back() {
+  if (pj.bed0 >= 0) { thermalManager.setTargetBed(pj.bed0); pj.bed0 = -1; }
+}
+// v3.2.45: Cancel during G33 / G29 cannot stop them midway; once they end, a cancelled job reads the saved values
+// back (what it changed was only in RAM), so "nothing changed" on the result is true. Then home as before.
+static void work_home() {
+  if (pj.abort) settings.load();
+  gcode.process_subcommands_now(F("G28"));
+}
+
 static void pj_end(const bool ok) {
+  qqs_wz_notap = false;                         // v3.3.0: one job only
+  if (pj.kind != 'P' || !ok) bed_back();
   pj.ok = ok; pj.running = false; pj.done = true; pj.end_ms = millis();
 }
 
@@ -451,12 +534,25 @@ static bool do_g33(const uint8_t pts) {
   return ok;
 }
 
-// G28 + G29 in the calibration frame. Returns whether a mesh is there and on.
+// G28 + G29 in the calibration frame. Returns whether THIS G29 made a mesh and it is on.
+// v3.3.1: a G29 that fails (probe miss) keeps an older mesh with the same grid, so has_mesh() alone was a false
+// "done"; the older mesh still stays in use, as upstream does.
 static bool do_g29() {
   cal_frame(true);
+  qqs_g29_new = false;
   gcode.process_subcommands_now(F("G28\nG29"));
+  // v3.2.40: cal_frame(false) puts back the leveling state from before; after a G33 (it clears the mesh) or with
+  // no mesh that was "off", which switched the mesh G29 had just made off again. A new mesh is meant to be used.
+  // v3.3.2 (issue #2 follow-up): only a mesh THIS G29 made is switched on; a failed G29 leaves leveling as it was
+  if (qqs_g29_new) cal_lev_was = true;
   cal_frame(false);
-  return bedlevel.has_mesh() && planner.leveling_active;
+  #if ENABLED(AUTO_BED_LEVELING_BILINEAR)
+    if (qqs_g29_new) {                          // v3.4.0: keep this probe mesh for the drive check
+      GRID_LOOP(i, j) qqs::dg_pz[i][j] = bedlevel.z_values[i][j];
+      qqs::dg_pz_sig = qqs::geo_sig(); qqs::dg_pz_ok = true;
+    }
+  #endif
+  return qqs_g29_new && bedlevel.has_mesh() && planner.leveling_active;
 }
 
 // Wait (UI running) for the probe to go untriggered -> triggered (20 ms stable). false = cancelled.
@@ -476,15 +572,9 @@ static bool wait_probe_tap() {
 
 // Short quick move up after the tap: Z+5 at 3000 mm/s^2 (limits restored afterwards)
 static void tap_lift() {
-  const float ta = planner.settings.travel_acceleration;
-  uint32_t mx[3];
-  LOOP_ABC(i) { mx[i] = planner.settings.max_acceleration_mm_per_s2[i]; NOLESS(planner.settings.max_acceleration_mm_per_s2[i], 3000UL); }
-  planner.settings.travel_acceleration = 3000;
-  planner.refresh_acceleration_rates();
-  do_blocking_move_to_z(current_position.z + 5, 50);
-  planner.settings.travel_acceleration = ta;
-  LOOP_ABC(i) planner.settings.max_acceleration_mm_per_s2[i] = mx[i];
-  planner.refresh_acceleration_rates();
+  // v3.2.41: no more 3000 mm/s2 / 50 mm/s jolt (it shook the magnetic probe seat right after the tap): the
+  // normal travel acceleration and 20 mm/s still clear the hand in well under a second
+  do_blocking_move_to_z(current_position.z + 5, 20);
 }
 
 // The probe gate (George, v3.2.18): the probe is put on by hand, so first make sure it sits right.
@@ -496,21 +586,51 @@ static void tap_lift() {
 #define GATE_MAX    0.04f
 static uint8_t probe_gate(const bool check) {
   pj.abort = false; pj.chk = NAN; pj.answer = 0;
+  // v3.2.40: the bed as for printing before anything is measured (a cold bed has another shape), then the
+  // calibration soak (機器參數). The nozzle stays off (probe tools: hotend cooling, Temperature asks qqs).
+  pj.stage = ProbeJob::AS_HEAT;
+  if (thermalManager.degTargetBed() < QQS_PROBE_BED) {
+    pj.bed0 = thermalManager.degTargetBed();
+    thermalManager.setTargetBed(QQS_PROBE_BED);
+  }
+  {
+    KEEPALIVE_STATE(NOT_BUSY);
+    while (thermalManager.degBed() < thermalManager.degTargetBed() - 1 && !pj.abort) idle();
+    const millis_t end = millis() + uint32_t(qqs_settings.soak_minutes) * 60000UL;
+    while (PENDING(millis(), end) && !pj.abort) { pj.soak_s = (end - millis()) / 1000 + 1; idle(); }
+    pj.soak_s = 0;
+  }
+  if (pj.abort) return ProbeJob::GATE_CANCEL;
   pj.stage = ProbeJob::AS_HOME;
   gcode.process_subcommands_now(F("G28"));
   do_blocking_move_to_xy(0, 0, 80);
-  do_blocking_move_to_z(current_position.z - 20, 20);
-  pj.stage = ProbeJob::AS_WAIT;
-  if (!wait_probe_tap()) return ProbeJob::GATE_CANCEL;
-  tap_lift();
-  TERN_(HAS_BUZZER, BUZZ(50, 2400));
-  pj.stage = ProbeJob::AS_COUNT;
-  for (uint8_t c = 5; c && !pj.abort; c--) {
-    pj.count = c;
-    const millis_t end = millis() + 1000;
-    while (PENDING(millis(), end) && !pj.abort) idle();
+  if (qqs_wz_notap) {
+    // v3.3.0 tuning wizard, path A (George 2026-12-16): the tap on the probe stays only in the first step (Probe
+    // Height). Here the usual "fit the probe" prompt (deploy) is the hand-off; the 5-probe check below still runs.
+    qqs_probe_hold = false;
+    // v3.4.2 (George: the prompt and its beep were gone): Probe::set_deployed() returns at once when
+    // endstops.z_probe_enabled already equals the request, so the probe signal must be OFF here or the
+    // "fit the probe" prompt never shows and nothing waits for the person.
+    endstops.enable_z_probe(false);
+    // (the deploy prompt beeps by itself: Marlin's OKAY_BUZZ in probe.cpp; it waits for Continue)
+    probe.deploy();
+    if (pj.abort) return ProbeJob::GATE_CANCEL;
   }
-  if (pj.abort) return ProbeJob::GATE_CANCEL;
+  else {
+    do_blocking_move_to_z(current_position.z - 20, 20);
+    pj.stage = ProbeJob::AS_WAIT;
+    TERN_(HAS_SOUND, BUZZ(500, 2400));                // v3.3.2: heated and homed, waiting for the tap (people walk away)
+    if (!wait_probe_tap()) return ProbeJob::GATE_CANCEL;
+    tap_lift();
+    TERN_(HAS_SOUND, BUZZ(500, 2400));
+    pj.stage = ProbeJob::AS_COUNT;
+    for (uint8_t c = 5; c && !pj.abort; c--) {
+      pj.count = c;
+      const millis_t end = millis() + 1000;
+      while (PENDING(millis(), end) && !pj.abort) idle();
+    }
+    if (pj.abort) return ProbeJob::GATE_CANCEL;
+  }
   qqs_probe_hold = true;                      // the probe is on: no deploy / stow prompts until the end
   endstops.enable_z_probe(true);
   if (!check) return ProbeJob::GATE_OK;
@@ -588,13 +708,17 @@ void qqs_M2007() {
     cal_frame(true);
     gcode.process_subcommands_now(F("G28"));
     pj.measured = probe.probe_at_point(0, 0, PROBE_PT_RAISE, 0, true, false);
+    // v3.2.40: where the nozzle was when the probe touched: the bed is one real probe length below it, whatever
+    // M851 and H say now, so the paper step starts there and goes down (it used to go to Z1: 5 mm of wrong
+    // M851 or H put that into the bed, or out of the -2..+5 range)
+    pj.trig_z = pj.measured - probe.offset.z;
     probe_off();
     pj.stage = ProbeJob::AS_WORK;
     const bool ok = !isnan(pj.measured);
     if (ok) {
-      do_blocking_move_to_z(_MAX(current_position.z, 5.0f), 10);
+      do_blocking_move_to_z(_MAX(current_position.z, pj.trig_z), 10);
       do_blocking_move_to_xy(0, 0, 80);
-      do_blocking_move_to_z(1.0f, 5);          // paper test starts 1 mm above the centre
+      do_blocking_move_to_z(pj.trig_z, 5);
     }
     pj_end(ok);
     return;
@@ -608,7 +732,7 @@ void qqs_M2007() {
     pj.stage = ProbeJob::AS_WORK;
     const bool ok = do_g33(pts);
     probe_off();
-    gcode.process_subcommands_now(F("G28"));
+    work_home();
     pj.stage = ProbeJob::AS_DONE;
     pj_end(ok);
     return;
@@ -627,7 +751,7 @@ void qqs_M2007() {
     pj.stage = ProbeJob::AS_WORK;
     const bool ok = do_g29();
     probe_off();
-    gcode.process_subcommands_now(F("G28"));     // leveling stays on (RESTORE_LEVELING_AFTER_G28)
+    work_home();                                 // leveling stays on (RESTORE_LEVELING_AFTER_G28)
     pj.stage = ProbeJob::AS_DONE;
     pj_end(ok);
     return;
@@ -644,13 +768,13 @@ void qqs_M2007() {
       pj.stage = ProbeJob::AS_G33;
       gcode.process_subcommands_now(F("G28"));
       pj.g33_ok = do_g33(pts);
-      if (pj.g33_ok) {                          // G33 ends homed (at the top): G29 starts from there
+      if (pj.g33_ok && !pj.abort) {             // G33 ends homed (at the top): G29 starts from there
         pj.stage = ProbeJob::AS_G29;
         pj.mesh_ok = do_g29();
       }
       probe_off();
     }
-    gcode.process_subcommands_now(F("G28"));
+    work_home();
     pj.stage = ProbeJob::AS_DONE;
     pj_end(go && pj.g33_ok && pj.mesh_ok);
     return;

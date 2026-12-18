@@ -70,7 +70,7 @@
         LOOP_L_N(k, N + 1) A[q][k] -= f * A[c][k];
       }
     }
-    LOOP_L_N(i, N) w[i] = A[i][N] / A[i][i];
+    LOOP_L_N(i, N) { w[i] = A[i][N] / A[i][i]; if (!isfinite(w[i])) return false; }   // v3.3.1: NaN passes the pivot test
     return true;
   }
   float tps_at(const float *px, const float *py, const float *w, const uint8_t n, const float x, const float y) {
@@ -137,9 +137,10 @@
     LOOP_ABC(i) { cal_res.adj[i] = p.adj[i] - k; cal_res.ang[i] = p.ang[i]; }
     cal_res.H = p.H - k + probe_z();
     cal_res.R = p.R;
-    // Sanity: refuse wild answers (bad measurements)
+    // Sanity: refuse wild answers (bad measurements). v3.3.1: NaN / Inf first (every comparison with NaN is false)
+    if (!isfinite(cal_res.H) || !isfinite(cal_res.R) || !isfinite(cal_res.resid_max)) return false;
+    LOOP_ABC(i) if (!isfinite(cal_res.adj[i]) || !isfinite(cal_res.ang[i])) return false;
     if (ABS(cal_res.H - delta_height) > 5 || ABS(cal_res.R - delta_radius) > 5) return false;
     LOOP_ABC(i) if (cal_res.adj[i] < -5 || ABS(cal_res.ang[i]) > 3) return false;
     return true;
   }
-

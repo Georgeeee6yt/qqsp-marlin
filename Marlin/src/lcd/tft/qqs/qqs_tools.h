@@ -12,6 +12,9 @@
  *   M2006 Z<z>            Move to Z (>= -2). Going up with "one-way approach" on: overshoot 0.2 and come down.
  *   M2006 R<i> Z<z>       Re-home, back to point i at z+1, then slowly down to z.
  *   M2006 A               Apply qqs::cal_res (H, endstop adjustments, radius), then G28.
+ *   M2006 X<x> Y<y> Z<z>  v3.2.44: go to x, y (Z5 travel), then down to z. With R: re-home, come back to x, y.
+ *   M2006 Q               v3.3.0: in the calibration frame, make the current Z the new Z0 (moves H); S0 homes.
+ *   M2006 W               v3.2.44: build the bilinear mesh from qqs::mm_z (manual mesh); on with M2006 S0.
  *
  * v3.3 probe tools (probe = FIX_MOUNTED + PAUSE_BEFORE_DEPLOY_STOW: the QQS wait screen asks to put it on / take it off).
  * Everything that measures heights runs in the calibration frame (layer offset out of H), so the first-layer
@@ -61,6 +64,21 @@ namespace qqs {
   // Solves H, M666 X/Y, R and the X/Y tower angles (Z's angle and M666 Z held), v3.2.27.
   bool cal_solve(const float z[], const uint8_t idx[], const uint8_t n);
 
+  // ---- v3.2.44 manual (paper) mesh ----
+  // The UI fills mm_z[i][j] (paper Z at bilinear grid point i, j, calibration frame; NAN = not measured,
+  // e.g. out of reach), then M2006 W turns it into the mesh (extrapolating the rest) and leveling goes on
+  // with M2006 S0.
+  extern float mm_z[GRID_MAX_POINTS_X][GRID_MAX_POINTS_Y];
+  // v3.4.0 drive check: the last probe mesh (copied when a G29 made one) and the paper points in mm_z, each with the
+  // geometry it was measured with (geo_sig); both are compared point by point when the signatures match. RAM only.
+  extern float dg_pz[GRID_MAX_POINTS_X][GRID_MAX_POINTS_Y];
+  extern float dg_pz_sig, dg_mm_sig;
+  extern bool dg_pz_ok, dg_mm_ok;
+  float geo_sig();
+}
+extern bool qqs_wz_notap;               // v3.3.0 tuning wizard: next probe gate without the tap (path A)
+namespace qqs {
+
   // ---- v3.3 probe tools (M2007) ----
   #define PRB_MAX 10
   struct ProbeJob {
@@ -69,6 +87,7 @@ namespace qqs {
     uint8_t n, i;                 // repeatability: samples asked / taken
     float z[PRB_MAX];             // repeatability samples (mm)
     float measured;               // 'P': centre height the probe reports (calibration frame)
+    float trig_z;                 // 'P' v3.2.40: nozzle Z when the probe triggered (calibration frame): safe start for the paper
     millis_t start_ms, end_ms;
     // 'C': values before (actual frame) and after, for the result page and M2007 U
     float oldH, oldR, old_adj[3], old_ang[3], newH, newR, new_adj[3], new_ang[3];
@@ -76,7 +95,10 @@ namespace qqs {
     // Every probe job starts with the probe gate (v3.2.18): home, the probe goes on, a tap, up 5 mm, 5 s
     // countdown, 5 probes at the centre (range <= 0.02 go, <= 0.04 ask, more: stop). Then the work:
     // 'A' G33 + G29, the others AS_WORK. Stage for the UI, countdown, cancel request, results of the parts.
-    enum : uint8_t { AS_HOME, AS_WAIT, AS_COUNT, AS_CHECK, AS_ASK, AS_G33, AS_G29, AS_STOW, AS_DONE, AS_WORK } ;
+    // v3.2.40: AS_HEAT first (the bed to QQS_PROBE_BED, then the calibration soak) so it counts as step 0
+    enum : uint8_t { AS_HEAT, AS_HOME, AS_WAIT, AS_COUNT, AS_CHECK, AS_ASK, AS_G33, AS_G29, AS_STOW, AS_DONE, AS_WORK } ;
+    int16_t bed0;                         // v3.2.40: bed target before the job raised it (-1: not raised), put back at the end
+    uint16_t soak_s;                      // v3.2.40: AS_HEAT soak seconds left (0 while still heating)
     volatile uint8_t stage, count;
     volatile bool abort;
     volatile int8_t answer;               // AS_ASK: 0 waiting, 1 go on, 2 stop
@@ -87,6 +109,7 @@ namespace qqs {
     char sd[12];                  // 'C': "0.012" from G33's status line, "" if it did not finish
   };
   extern ProbeJob pj;
+  #define QQS_PROBE_BED 70                // v3.2.40: bed for every probe job (as the manual calibration), degC
 
   // ---- G29 progress for the mesh picture (filled by G29 through the qqs_g29_* hooks) ----
   struct MeshProgress {
@@ -106,6 +129,7 @@ namespace qqs {
 void qqs_g29_begin(const float lfx, const float lfy, const float spx, const float spy, const uint8_t nx, const uint8_t ny);
 void qqs_g29_at(const uint8_t ix, const uint8_t iy);
 void qqs_g29_done(const uint8_t ix, const uint8_t iy);
+extern bool qqs_g29_new;               // v3.3.1: this G29 committed a new mesh (a failed G29 keeps the old one)
 extern volatile uint16_t qqs_probe_n;   // probe_at_point calls so far (the probe picture "sights" on each)
 
 void qqs_M2003();

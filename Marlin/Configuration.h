@@ -141,7 +141,10 @@
 
 // QQS-Pro v3: own Traditional Chinese touch UI (Marlin/src/lcd/tft/qqs, assets from qqs_tools/gen_assets.py)
 #define QQS_UI
-#define QQS_FW_VERSION "v3.2.37"
+#define QQS_FW_VERSION "v3.4.4"
+// v3.2.39: one source, two bins. release.sh builds the A4988 one with -DQQS_DRIVER_A4988 (pulse timing and the
+// XYZ / E direction are compile-time); at power-up the motor direction test picks the bin (qqs_ui_drv.cpp).
+//#define QQS_DRIVER_A4988
 #define QQS_PERF                  // v3.2.9: M2011 performance counters (src/feature/qqs_perf.cpp)
 #define XPT2046_Z1_THRESHOLD 40   // touch pressure needed (default 10): ignore weak / noise "touches"
 #define COLOR_BACKGROUND   0x18C3   // #1A1A1A, matches the QQS UI (also used by the Marlin menus)
@@ -168,9 +171,14 @@
  *          TMC5130, TMC5130_STANDALONE, TMC5160, TMC5160_STANDALONE
  * :['A4988', 'A5984', 'DRV8825', 'LV8729', 'TB6560', 'TB6600', 'TMC2100', 'TMC2130', 'TMC2130_STANDALONE', 'TMC2160', 'TMC2160_STANDALONE', 'TMC2208', 'TMC2208_STANDALONE', 'TMC2209', 'TMC2209_STANDALONE', 'TMC26X', 'TMC26X_STANDALONE', 'TMC2660', 'TMC2660_STANDALONE', 'TMC5130', 'TMC5130_STANDALONE', 'TMC5160', 'TMC5160_STANDALONE']
  */
-#define X_DRIVER_TYPE  TMC2208_STANDALONE
-#define Y_DRIVER_TYPE  TMC2208_STANDALONE
-#define Z_DRIVER_TYPE  TMC2208_STANDALONE
+#if ENABLED(QQS_DRIVER_A4988)
+  #define QQS_DRV_TYPE A4988                // pulse 1 us, DIR 200 ns before / after (Conditionals_adv.h)
+#else
+  #define QQS_DRV_TYPE TMC2208_STANDALONE   // pulse 0 us, DIR 60 ns
+#endif
+#define X_DRIVER_TYPE  QQS_DRV_TYPE
+#define Y_DRIVER_TYPE  QQS_DRV_TYPE
+#define Z_DRIVER_TYPE  QQS_DRV_TYPE
 //#define X2_DRIVER_TYPE A4988
 //#define Y2_DRIVER_TYPE A4988
 //#define Z2_DRIVER_TYPE A4988
@@ -182,7 +190,7 @@
 //#define U_DRIVER_TYPE  A4988
 //#define V_DRIVER_TYPE  A4988
 //#define W_DRIVER_TYPE  A4988
-#define E0_DRIVER_TYPE TMC2208_STANDALONE
+#define E0_DRIVER_TYPE QQS_DRV_TYPE
 //#define E1_DRIVER_TYPE A4988
 //#define E2_DRIVER_TYPE A4988
 //#define E3_DRIVER_TYPE A4988
@@ -1508,10 +1516,10 @@
 #define PROBING_MARGIN 15
 
 // X and Y axis travel speed (mm/min) between probes
-#define XY_PROBE_FEEDRATE (66*60)
+#define XY_PROBE_FEEDRATE (40*60)   // QQS-Pro v3.2.41: 66 -> 40, the magnetic probe sat loose after the dashes
 
 // Feedrate (mm/min) for the first approach when double-probing (MULTIPLE_PROBING == 2)
-#define Z_PROBE_FEEDRATE_FAST (40*60)
+#define Z_PROBE_FEEDRATE_FAST (20*60)   // QQS-Pro v3.2.41: 40 -> 20 (slow 10 -> 5): gentler on the magnetic mount and 1.4 mm overtravel
 
 // Feedrate (mm/min) for the "accurate" probe of each point
 #define Z_PROBE_FEEDRATE_SLOW (Z_PROBE_FEEDRATE_FAST / 4)
@@ -1579,8 +1587,8 @@
  *     But: `M851 Z+1` with a CLEARANCE of 2  =>  2mm from bed to nozzle.
  */
 #define Z_CLEARANCE_DEPLOY_PROBE   20 // Z Clearance for Deploy/Stow
-#define Z_CLEARANCE_BETWEEN_PROBES 15 // Z Clearance between probe points
-#define Z_CLEARANCE_MULTI_PROBE     5 // Z Clearance between multiple probes
+#define Z_CLEARANCE_BETWEEN_PROBES  4 // Z Clearance between probe points. QQS-Pro v3.2.41: 15 -> 4 (George; bed twist is +-0.3)
+#define Z_CLEARANCE_MULTI_PROBE     3 // Z Clearance between multiple probes. QQS-Pro v3.2.41: 5 -> 3
 //#define Z_AFTER_PROBING         100 // Z position after probing is done
 
 #define Z_PROBE_LOW_POINT          -2 // QQS-Pro v3.2.17: -4 -> -2 (the probe absorbs 1.4 mm overtravel + 2 mm slide). Farthest distance below the trigger-point to go before stopping
@@ -1590,7 +1598,7 @@
 #define Z_PROBE_OFFSET_RANGE_MAX 20
 
 // Enable the M48 repeatability test to test probe accuracy
-#define Z_MIN_PROBE_REPEATABILITY_TEST
+//#define Z_MIN_PROBE_REPEATABILITY_TEST   // v3.4.0 (George): M48 runs the UI's probe consistency job instead
 
 // Before deploy/stow pause for user confirmation
 #define PAUSE_BEFORE_DEPLOY_STOW
@@ -1658,9 +1666,15 @@
 // @section motion
 
 // Invert the stepper direction. Change (or reverse the motor connector) if an axis goes the wrong way.
-#define INVERT_X_DIR true   // Set 'true' for TMC220x
-#define INVERT_Y_DIR true 
-#define INVERT_Z_DIR true 
+// v3.2.39: an A4988 turns the other way for the same DIR level (FLSUN's two stock packages differ only in this)
+#ifdef QQS_DRIVER_A4988
+  #define QQS_DIR_TMC false
+#else
+  #define QQS_DIR_TMC true
+#endif
+#define INVERT_X_DIR QQS_DIR_TMC   // true for TMC220x
+#define INVERT_Y_DIR QQS_DIR_TMC
+#define INVERT_Z_DIR QQS_DIR_TMC
 //#define INVERT_I_DIR false
 //#define INVERT_J_DIR false
 //#define INVERT_K_DIR false
@@ -1671,7 +1685,7 @@
 // @section extruder
 
 // For direct drive extruder v9 set to true, for geared extruder set to false.
-#define INVERT_E0_DIR true  // QQS-Pro: BMG Plus installed 2026-11-24 (stock extruder was false)
+#define INVERT_E0_DIR QQS_DIR_TMC  // QQS-Pro, TMC: BMG Plus true (installed 2026-11-24), stock extruder false; A4988 the opposite
 #define INVERT_E1_DIR false
 #define INVERT_E2_DIR false
 #define INVERT_E3_DIR false

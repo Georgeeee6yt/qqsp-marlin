@@ -27,6 +27,10 @@
 #include "../../module/endstops.h"
 #include "../../module/planner.h"
 #include "../../module/stepper.h" // for various
+#if ENABLED(QQS_UI)
+  #include "../../lcd/tft/qqs/qqs_settings.h"
+  #include "../../sd/cardreader.h"
+#endif
 
 #if HAS_MULTI_HOTEND
   #include "../../module/tool_change.h"
@@ -203,6 +207,15 @@
  *  Z   Home to the Z endstop
  */
 void GcodeSuite::G28() {
+  #if ENABLED(QQS_UI)
+    // v3.2.39: no homing before the motor direction test (wrong bin = carriages driven into the bed)
+    if (qqs_drv_lock) {
+      SERIAL_ECHOLNPGM("G28 refused: motor direction not confirmed (test on the screen)");
+      ui.set_status(TR("先做馬達方向測試", "Do the motor direction test first"));
+      if (IS_SD_PRINTING() || card.isFileOpen()) card.abortFilePrintSoon();
+      return;
+    }
+  #endif
   DEBUG_SECTION(log_G28, "G28", DEBUGGING(LEVELING));
   if (DEBUGGING(LEVELING)) log_machine_info();
 
@@ -574,6 +587,12 @@ void GcodeSuite::G28() {
   TERN_(DELTA_HOME_TO_SAFE_ZONE, do_blocking_move_to_z(delta_clip_start_height));
 
   TERN_(CAN_SET_LEVELING_AFTER_G28, if (leveling_restore_state) set_bed_leveling_enabled());
+  #if ENABLED(QQS_UI)
+    // v3.2.42: the "mesh is off" warning looks here, after the leveling state is back (it used to look at the first
+    // queued move, which is this G28's own safe-zone move with leveling still off inside G28: every print warned)
+    extern void qqs_after_g28();
+    qqs_after_g28();
+  #endif
 
   restore_feedrate_and_scaling();
 

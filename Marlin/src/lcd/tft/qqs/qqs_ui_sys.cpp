@@ -38,7 +38,7 @@
 #if ENABLED(POWER_LOSS_RECOVERY)
   #include "../../../feature/powerloss.h"
 #endif
-#if HAS_BUZZER
+#if HAS_SOUND
   #include "../../../libs/buzzer.h"
 #endif
 
@@ -277,6 +277,7 @@ namespace qqs {
   // =========================================================================
 
   static uint8_t ee_err = 0;
+  uint8_t ee_error() { return ee_err; }
   static void lang_pick(const uint8_t l) {
     qqs_settings.lang = l; qqs_settings.lang_set = 1;
     if (!ee_err) queue.inject(F("M500"));   // after an EEPROM mismatch the user decides on saving
@@ -318,12 +319,27 @@ namespace qqs {
       lang_done = true;
       if (!qqs_settings.lang_set) { ui.goto_screen(lang_screen); return; }
     }
+    // v3.2.39: motor direction test / TMC-A4988 bin swap, after the language (its screens are in that language)
+    static bool drv_done = false;
+    if (!drv_done && lang_done && qqs_settings.lang_set && ui.on_status_screen() && !wait_for_user) {
+      drv_done = true;
+      if (drv_boot()) return;
+    }
+    drv_poll();
+    // v3.3.0: a new machine (no mesh, default PIDs) is offered the tuning wizard once, after the direction test
+    static bool wz_done = false;
+    if (!wz_done && drv_done && ui.on_status_screen() && !wait_for_user && !qqs_drv_lock) {
+      wz_done = true;
+      if (wz_boot()) return;
+    }
+    wz_poll();
     #if HAS_LEVELING && DISABLED(AUTO_BED_LEVELING_UBL)
       static bool lev_done = false;       // v3.2.28: leveling back on after power-up if M500 saved it on
       if (!lev_done) {
         lev_done = true;
         if (qqs_leveling_at_boot && leveling_is_valid() && !planner.leveling_active) set_bed_leveling_enabled(true);
       }
+      // v3.2.38 "mesh is off" warning: moved to qqs_after_g28() (v3.2.42)
     #endif
     if (!wait_for_user || in_pause_screen() || ui.currentScreen == wait_screen) return;
     #if ENABLED(TOUCH_SCREEN_CALIBRATION)
@@ -486,5 +502,17 @@ namespace qqs {
     qqs::pause_show(message);
   }
 #endif
+
+// v3.2.38 / v3.2.42: a print that homes with a mesh stored but switched off (an M500 saved it off once and nobody
+// saw it: days of first-layer Z offset tuning that could never fix the edges). Called at the end of every G28.
+void qqs_after_g28() {
+  #if HAS_LEVELING
+    if (!(printJobOngoing() || card.isFileOpen())) return;
+    if (leveling_is_valid() && !planner.leveling_active) {
+      ui.set_status(TR("網格沒有開（G-code 送 M420 S1、M500）", "Mesh is off (send M420 S1, M500)"));
+      TERN_(HAS_SOUND, BUZZ(500, 2400));
+    }
+  #endif
+}
 
 #endif // QQS_UI
