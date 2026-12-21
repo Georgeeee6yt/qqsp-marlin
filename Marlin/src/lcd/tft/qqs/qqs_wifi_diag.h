@@ -25,6 +25,10 @@ struct qqs_wifi_diag_t {
   uint8_t up_io4;            // flow-control pin level at the end
   uint32_t up_last_sector;
   uint32_t up_end_ms;        // millis() when the last upload ended (any way), 0 = none yet
+  // v3.4.5 + QQS1.12: 4 Mbps uploads. The module asks with "M2012 H" on every status poll; the board answers
+  // h=1 (hs_req) unless a 4 Mbps upload failed since boot (hs_bad). An upload uses 4 Mbps only if the module
+  // got h=1 since the last upload; both sides then re-arm on the next poll.
+  uint8_t hs_req, hs_bad, up_hs;
 };
 
 extern qqs_wifi_diag_t qqs_wdiag;

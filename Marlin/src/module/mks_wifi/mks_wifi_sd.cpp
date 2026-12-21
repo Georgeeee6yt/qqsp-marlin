@@ -150,6 +150,10 @@ void mks_wifi_start_file_upload(ESP_PROTOC_FRAME *packet){
 
    WRITE(MKS_WIFI_IO4, HIGH); //Остановить передачу от ESP
 
+   // v3.4.5: speed agreed on the last status poll (see qqs_wifi_diag.h); used once, re-armed by the next poll
+   qqs_wdiag.up_hs = qqs_wdiag.hs_req;
+   qqs_wdiag.hs_req = 0;
+
    dma_buff[0] = file_buff+FILE_BUFFER_SIZE;
    dma_buff[1] = file_buff+FILE_BUFFER_SIZE+ESP_PACKET_SIZE;
 
@@ -416,9 +420,10 @@ void mks_wifi_start_file_upload(ESP_PROTOC_FRAME *packet){
          mks_end_transmit();
          #endif
          qqs_wdiag.up_reason = (fail_reason == 'T' && dma_timeout) ? 'Z' : fail_reason;
+         if (qqs_wdiag.up_hs) qqs_wdiag.hs_bad = 1;   // v3.4.5: back to 2 Mbps until the next power-up
          {
-           char m[48];
-           sprintf(m, "Upload failed %c pk%lu %lu/%luKB", qqs_wdiag.up_reason, (unsigned long)pk_count,
+           char m[52];
+           sprintf(m, "Upload failed %c%s pk%lu %lu/%luKB", qqs_wdiag.up_reason, qqs_wdiag.up_hs ? " 4M" : "", (unsigned long)pk_count,
                    (unsigned long)(file_inc_size / 1024), (unsigned long)(file_size / 1024));
            ui.set_status(m, true);
          }

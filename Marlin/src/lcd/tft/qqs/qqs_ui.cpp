@@ -14,6 +14,7 @@
 #include "qqs_ui_priv.h"
 #include "qqs_tools.h"
 #include "qqs_settings.h"
+#include "qqs_wifi_diag.h"
 #include "../tft.h"
 #include "../touch.h"
 #include "../../marlinui.h"
@@ -1079,14 +1080,14 @@ namespace qqs {
   //       f=<fan %> v=<speed %> w=<flow %> z=<Z babystep, 0.01 mm> a=<1 animation off>
   //   QQSN <file name>   (only while a job runs; UTF-8 long name, see card.qqs_job_lfn)
   void wifi_status(void (*out)(const char *)) {
-    char b[100];
+    char b[112];
     const bool active = printingIsActive(), paused = printingIsPaused();
     const uint8_t st = stopping && (active || paused) ? 4 : paused ? 3 : active ? (wait_for_heatup ? 2 : 1) : 0;
     long rem = -1;
     #if ENABLED(SHOW_REMAINING_TIME)
       if (st) { const uint32_t r = ui.get_remaining_time(); if (r) rem = long(r); }
     #endif
-    snprintf_P(b, sizeof(b), PSTR("QQS s=%u p=%u e=%lu r=%ld t=%d/%d b=%d/%d f=%d v=%d w=%d z=%d a=%u\n"),
+    snprintf_P(b, sizeof(b), PSTR("QQS s=%u p=%u e=%lu r=%ld t=%d/%d b=%d/%d f=%d v=%d w=%d z=%d a=%u h=%u\n"),
       st, st ? ui.get_progress_percent() : 0, st ? (unsigned long)print_job_timer.duration() : 0UL, rem,
       int(thermalManager.degHotend(0) * 10), int(thermalManager.degTargetHotend(0)),
       #if HAS_HEATED_BED
@@ -1094,7 +1095,8 @@ namespace qqs {
       #else
         0, 0,
       #endif
-      get_fan(), feedrate_percentage, planner.flow_percentage[0], int(lroundf(bs_total * 100)), qqs_settings.anim_off ? 1 : 0);
+      get_fan(), feedrate_percentage, planner.flow_percentage[0], int(lroundf(bs_total * 100)), qqs_settings.anim_off ? 1 : 0,
+      qqs_wdiag.hs_req);   // v3.4.5: h=1 = next upload may run at 4 Mbps
     out(b);
     // The name is taken once, on the first poll of a job: card.longFilename / filename are CardReader's scratch
     // buffers and any later directory listing (M20 from a slicer, ...) overwrites them. The module polls every

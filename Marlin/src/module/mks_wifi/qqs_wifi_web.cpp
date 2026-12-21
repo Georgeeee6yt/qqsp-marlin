@@ -34,6 +34,7 @@
 #include "mks_wifi_gcodes.h"
 #include "qqs_espflash.h"
 #include "qqs_wifi_web.h"
+#include "../../lcd/tft/qqs/qqs_wifi_diag.h"
 
 namespace qqs { bool wifi_can_start(); void wifi_started(); uint8_t wifi_ctl(const uint8_t a); }
 
@@ -216,7 +217,11 @@ static bool is(const char *line, PGM_P cmd) {
 }
 
 bool qqs_wifi_direct(const char *line) {
-  if (is(line, PSTR("M2012"))) { mks_m2012(); return true; }
+  if (is(line, PSTR("M2012"))) {
+    qqs_wdiag.hs_req = line[5] == ' ' && line[6] == 'H' && !qqs_wdiag.hs_bad;   // v3.4.5: 4 Mbps uploads
+    mks_m2012();
+    return true;
+  }
   if (is(line, PSTR("M2013"))) { list_start(line + 5); return true; }
   if (is(line, PSTR("M2014"))) { print_start(line + 5); return true; }
   if (is(line, PSTR("M2015"))) { ctl(line + 5); return true; }
