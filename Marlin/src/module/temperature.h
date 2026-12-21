@@ -1305,6 +1305,13 @@ class Temperature {
 
       static tr_state_machine_t tr_state_machine[NR_HEATER_RUNAWAY];
 
+    public:
+      // QQS-Pro v3.4.5: forget the thermal-runaway state (next check starts as "first heating"). For the Wi-Fi
+      // upload, which turns the heaters off and blocks the main loop: without this a heater that was at its
+      // target before the upload is still "stable" afterwards, cooled by minutes, and trips THERMAL RUNAWAY.
+      static void qqs_tr_reset() { for (auto &t : tr_state_machine) { t.state = TRInactive; t.running_temp = 0; } }
+    private:
+
     #endif // HAS_THERMAL_PROTECTION
 };
 

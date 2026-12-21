@@ -122,6 +122,9 @@ uint8_t get_dos_filename(char *filename, char* dosfilename){
 // lets the module send again. Before v3.2.20 a failed mount / open left the heaters at 0 and IO4 high.
 static void upload_leave(const int16_t bed, const int16_t e0) {
    WRITE(MKS_WIFI_IO4, LOW); //Включить передачу от ESP
+   #if HAS_THERMAL_PROTECTION
+     thermalManager.qqs_tr_reset();   // v3.4.5: heat up again as "first heating"
+   #endif
    thermalManager.setTargetBed(bed);
    thermalManager.setTargetHotend(e0, 0);
    thermalManager.task();     // PWM back on now, not at the next idle()
@@ -155,9 +158,12 @@ void mks_wifi_start_file_upload(ESP_PROTOC_FRAME *packet){
    
    DEBUG("Saved target temp E0 %d Bed %d",save_e0,save_bed);
    
-   thermalManager.setTargetBed(0);
-   thermalManager.setTargetHotend(0,0);
-   thermalManager.task();
+   // v3.4.5: heaters off right now. setTarget + task() was not enough: task() returns early when no new
+   // temperature sample is ready, leaving the PWM (and the runaway check) as they were for the whole upload.
+   thermalManager.disable_all_heaters();
+   #if HAS_THERMAL_PROTECTION
+     thermalManager.qqs_tr_reset();
+   #endif
  	//Установить имя файла. Смещение на 3 байта, чтобы добавить путь к диску
    file_name[0]='0';
    file_name[1]=':';
