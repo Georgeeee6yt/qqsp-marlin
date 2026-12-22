@@ -32,6 +32,9 @@ void qqs_M2010();   // time the printing animation (average µs per frame)   // 
 #if ENABLED(ADVANCED_PAUSE_FEATURE)
   // In pause.cpp (needs its private resume_position)
   void qqs_resume_unpark();
+  // v3.4.5: filament changed while paused (Load / Extrude was the last thing done): the nozzle is primed,
+  // so resuming skips the un-retract of the pause's retract (it would leave a blob where the print restarts)
+  extern bool qqs_pause_primed;
 #endif
 
 #endif

@@ -669,25 +669,40 @@ namespace qqs {
     return t >= 180 && thermalManager.wholeDegHotend(0) >= t - 5;
   }
 
+  // v3.4.5: the Filament page also opens while a print is paused (the print screen's Filament button).
+  // Lengths ignore the print's flow % and M200 volumetric mode; Load / Extrude leave the nozzle
+  // primed, so resuming skips the pause's un-retract (qqs_pause_primed, pause.cpp).
+  static int fil_mm(const int mm) {   // undo e_factor (flow % and, if the print set M200, volumetric mode)
+    const long v = lroundf(mm / _MAX(planner.e_factor[0], 0.05f));
+    return int(constrain(v, -(EXTRUDE_MAXLENGTH - 10), EXTRUDE_MAXLENGTH - 10));
+  }
+  static void fil_primed(const bool p) { TERN_(ADVANCED_PAUSE_FEATURE, if (printingIsPaused()) qqs_pause_primed = p); UNUSED(p); }
   static void fil_pla()  { set_noz(200); redraw(); }
   static void fil_petg() { set_noz(240); redraw(); }
   static void fil_load() {
     if (!noz_ready() || !bowden_calibrated()) return;
     char cmd[64];
     const int fast = _MAX(0, int(bowden()) - 40);
-    snprintf_P(cmd, sizeof(cmd), PSTR("M83\nG1 E%d F3000\nG1 E70 F300\nM82\nM117"), fast);
-    if (run(cmd)) ui.set_status(TR("進料中…看到出料就好", "Loading… fast, then slow"));
+    snprintf_P(cmd, sizeof(cmd), PSTR("M83\nG1 E%d F3000\nG1 E%d F300\nM82\nM117"), fil_mm(fast), fil_mm(70));
+    if (run(cmd)) { ui.set_status(TR("進料中…看到出料就好", "Loading… fast, then slow")); fil_primed(true); }
     redraw();
   }
   static void fil_unload() {
     if (!noz_ready()) return;
     char cmd[64];
-    snprintf_P(cmd, sizeof(cmd), PSTR("M83\nG1 E5 F300\nG1 E-15 F3000\nG4 P2000\nG1 E-%d F3000\nM82\nM117"), _MIN(int(bowden()) + 40, EXTRUDE_MAXLENGTH - 10));
-    if (run(cmd)) ui.set_status(TR("退料中…", "Unloading…"));
+    snprintf_P(cmd, sizeof(cmd), PSTR("M83\nG1 E%d F300\nG1 E-%d F3000\nG4 P2000\nG1 E-%d F3000\nM82\nM117"), fil_mm(5), fil_mm(15), fil_mm(int(bowden()) + 40));
+    if (run(cmd)) { ui.set_status(TR("退料中…", "Unloading…")); fil_primed(false); }
     redraw();
   }
-  static void fil_extrude() { if (noz_ready() && run("M83\nG1 E10 F300\nM82\nM117")) ui.set_status(TR("擠出 10 mm", "Extrude 10 mm")); redraw(); }
-  static void fil_retract() { if (noz_ready() && run("M83\nG1 E-10 F1200\nM82\nM117")) ui.set_status(TR("回抽 10 mm", "Retract 10 mm")); redraw(); }
+  static void fil_e(const int mm, const int f) {
+    if (!noz_ready()) return;
+    char cmd[40];
+    snprintf_P(cmd, sizeof(cmd), PSTR("M83\nG1 E%d F%d\nM82\nM117"), fil_mm(mm), f);
+    if (run(cmd)) { ui.set_status(mm > 0 ? TR("擠出 10 mm", "Extrude 10 mm") : TR("回抽 10 mm", "Retract 10 mm")); fil_primed(mm > 0); }
+    redraw();
+  }
+  static void fil_extrude() { fil_e(10, 300); }
+  static void fil_retract() { fil_e(-10, 1200); }
 
   // --- Bowden calibration ---
   static uint8_t bc_state = 0;   // 0 intro, 1 feeding, 2 result, 3 stopping (waiting for M410)
@@ -853,8 +868,16 @@ namespace qqs {
 
     { Btn b; b.icon = &qqs_i18_chevrons_down; b.label = TR("擠出", "Extrude"); b.sub = "10 mm"; b.enabled = ready; button(4, 162, 102, 74, b, fil_extrude); }
     { Btn b; b.icon = &qqs_i18_chevrons_up;   b.label = TR("回抽", "Retract"); b.sub = "10 mm"; b.enabled = ready; button(110, 162, 102, 74, b, fil_retract); }
-    sprintf_P(buf, PSTR("%d mm"), int(bowden()));
-    { Btn b; b.icon = &qqs_i18_ruler_2; b.label = TR("管長校正", "Tube length"); b.sub = buf; button(216, 162, 100, 74, b, fil_bowden); }
+    if (printingIsPaused()) {   // v3.4.5: paused print: no tube measuring; a reminder in its place
+      canvas(216, 162, 100, 74, C_BG);
+      text(4, 6, F_S, C_WARN, C_BG, TR("繼續前先把", "Clean the"));
+      text(4, 24, F_S, C_WARN, C_BG, TR("噴頭上的殘料", "nozzle before"));
+      text(4, 42, F_S, C_WARN, C_BG, TR("擦乾淨", "Resume"));
+    }
+    else {
+      sprintf_P(buf, PSTR("%d mm"), int(bowden()));
+      Btn b; b.icon = &qqs_i18_ruler_2; b.label = TR("管長校正", "Tube length"); b.sub = buf; button(216, 162, 100, 74, b, fil_bowden);
+    }
   }
 
   // =========================================================================
@@ -1141,6 +1164,7 @@ namespace qqs {
     if (stopping || !card.isFileOpen()) return;
     if (printingIsPaused()) {
       if (thermalManager.degTargetHotend(0) < EXTRUDE_MINTEMP) { ui.set_status(TR("噴頭沒在加熱，先把溫度設回去", "Hotend is off, set the temp first")); redraw(); return; }
+      if (planner.has_blocks_queued()) { ui.set_status(TR("忙碌中，請稍候", "Busy, please wait")); redraw(); return; }   // v3.4.5: still loading
       if (run("M2001")) ui.set_status(TR("回到原位…", "Returning…"));
     }
     else                    { if (run("M2000")) ui.set_status(TR("停靠中…", "Parking…")); }
@@ -1160,6 +1184,7 @@ namespace qqs {
     if (!card.isFileOpen()) return 1;
     if ((a == 1) == printingIsPaused()) return 3;
     if (a == 2 && thermalManager.degTargetHotend(0) < EXTRUDE_MINTEMP) return 4;
+    if (a == 2 && planner.has_blocks_queued()) return 6;   // v3.4.5: a load / unload from the Filament page still running
     if (!run(a == 1 ? "M2000" : "M2001")) return 6;
     ui.set_status(a == 1 ? TR("停靠中…", "Parking…") : TR("回到原位…", "Returning…"));
     redraw();
@@ -1341,19 +1366,17 @@ namespace qqs {
       }
     #endif
 
-    // Pause / stop
+    // Pause / stop. v3.4.5: "Pause / Filament"; once paused: Resume | Filament | Stop
     constexpr int16_t by = 205, bh = TFT_HEIGHT - by - 2;
     const bool paused = printingIsPaused();
-    {
-      Btn b; b.label = paused ? TR("繼續", "Resume") : TR("暫停", "Pause");
-      b.enabled = !stopping && card.isFileOpen();
-      if (paused) { b.fg = C_OK; b.border = C_OK; }
-      button(4, by, 154, bh, b, act_pause);
+    if (paused) {
+      { Btn b; b.label = TR("繼續", "Resume"); b.enabled = !stopping && card.isFileOpen(); b.fg = C_OK; b.border = C_OK; button(4, by, 101, bh, b, act_pause); }
+      { Btn b; b.label = TR("換料", "Filament"); b.enabled = !stopping; button(109, by, 102, bh, b, act_filament); }
+      { Btn b; b.label = stopping ? TR("停止中…", "Stop…") : TR("停止", "Stop"); b.fg = C_STOP; b.border = C_STOP; b.enabled = !stopping; button(215, by, 101, bh, b, go_stop); }
     }
-    {
-      Btn b; b.label = stopping ? TR("停止中…", "Stop…") : TR("停止", "Stop");
-      b.fg = C_STOP; b.border = C_STOP; b.enabled = !stopping;
-      button(162, by, 154, bh, b, go_stop);
+    else {
+      { Btn b; b.label = TR("暫停／換料", "Pause / Filament"); b.enabled = !stopping && card.isFileOpen(); button(4, by, 154, bh, b, act_pause); }
+      { Btn b; b.label = stopping ? TR("停止中…", "Stop…") : TR("停止", "Stop"); b.fg = C_STOP; b.border = C_STOP; b.enabled = !stopping; button(162, by, 154, bh, b, go_stop); }
     }
   }
 

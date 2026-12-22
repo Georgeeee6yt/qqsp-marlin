@@ -10,6 +10,7 @@
 #include "../../../module/motion.h"
 #include "../../../module/delta.h"
 #include "../../../module/planner.h"
+#include "../../../gcode/gcode.h"
 #include "../../marlinui.h"
 #include "../tft.h"
 #include "qqs_ui.h"
@@ -88,9 +89,20 @@ namespace qqs {
 
 } // namespace qqs
 
+#if ENABLED(ADVANCED_PAUSE_FEATURE)
+  // v3.4.5: the print's relative/absolute modes and feedrate as they were when it paused. The Filament page
+  // (reachable while paused) sends M83 … M82 and G1 … F300; without this a relative-E print would come back
+  // absolute, and a print whose next move has no F would crawl at 5 mm/s.
+  static axis_bits_t pz_rel;
+  static feedRate_t pz_feed;
+#endif
+
 void qqs_M2000() {
   #if ENABLED(ADVANCED_PAUSE_FEATURE)
     if (did_pause_print) return;
+    pz_rel = gcode.axis_relative;
+    pz_feed = feedrate_mm_s;
+    qqs_pause_primed = false;
     const xyz_pos_t park = qqs::park_point(current_position);
     ui.set_status(TR("停靠中…", "Parking…"));
     pause_print(-(PAUSE_PARK_RETRACT_LENGTH), park, false, 0);
@@ -136,6 +148,8 @@ void qqs_M2001() {
     if (!did_pause_print) return;
     ui.set_status(TR("回到原位…", "Returning…"));
     qqs_resume_unpark();
+    gcode.axis_relative = pz_rel;   // after the moves above (they use their own feedrates)
+    feedrate_mm_s = pz_feed;
     ui.set_status(TR("繼續列印", "Resume Print"));
   #endif
 }

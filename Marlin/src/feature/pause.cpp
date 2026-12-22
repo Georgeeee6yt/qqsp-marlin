@@ -725,6 +725,8 @@ void resume_print(const_float_t slow_load_length/*=0*/, const_float_t fast_load_
  * QQS-Pro v3 (M2001): undo pause_print() without the load / purge / "purge more?" steps
  * that resume_print() runs for M24. Nozzle stays hot while parked, so just go back.
  */
+bool qqs_pause_primed = false;
+
 void qqs_resume_unpark() {
   if (!did_pause_print) return;
 
@@ -740,8 +742,9 @@ void qqs_resume_unpark() {
     prepare_internal_move_to_destination(NOZZLE_PARK_Z_FEEDRATE);
   }
 
-  // Unretract what pause_print() retracted
-  unscaled_e_move(PAUSE_PARK_RETRACT_LENGTH, feedRate_t(PAUSE_PARK_RETRACT_FEEDRATE));
+  // Unretract what pause_print() retracted (not after a filament change: the nozzle was just purged)
+  if (!qqs_pause_primed) unscaled_e_move(PAUSE_PARK_RETRACT_LENGTH, feedRate_t(PAUSE_PARK_RETRACT_FEEDRATE));
+  qqs_pause_primed = false;
   planner.set_e_position_mm((destination.e = current_position.e = resume_position.e));
 
   --did_pause_print;
