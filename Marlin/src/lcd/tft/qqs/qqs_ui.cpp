@@ -430,7 +430,7 @@ namespace qqs {
       touch.add_control(BUTTON, TFT_WIDTH - 52, 0, 52, HEADER_H + 6, (intptr_t)fb_refresh);
     }
 
-    fb_count = card.isMounted() ? card.get_num_Files() : 0;
+    fb_count = card.isMounted() ? _MIN(card.get_num_Files(), uint16_t(256)) : 0;   // selectByIndex takes a uint8_t (GPT R2-3)
     if (fb_dirty || fb_count != fb_sorted_of) fb_sort(fb_count);
     const uint16_t pages = _MAX(1, (fb_count + FB_ROWS - 1) / FB_ROWS);
     if (fb_page >= pages) fb_page = pages - 1;
@@ -555,7 +555,10 @@ namespace qqs {
   static void filament_screen();
   static void settings_screen();
   static void act_move()     { ui.goto_screen(move_screen); }
-  static void act_filament() { ui.goto_screen(filament_screen); }
+  static void act_filament() {
+    TERN_(ADVANCED_PAUSE_FEATURE, if (printingIsPaused()) qqs_pause_own());   // v3.4.5 (GPT R2-2)
+    ui.goto_screen(filament_screen);
+  }
   static void act_settings() { ui.goto_screen(settings_screen); }
 
 

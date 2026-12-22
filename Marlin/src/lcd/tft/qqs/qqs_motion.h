@@ -36,6 +36,8 @@ void qqs_M2010();   // time the printing animation (average µs per frame)   // 
   // so resuming skips the un-retract of the pause's retract (it would leave a blob where the print restarts)
   extern bool qqs_pause_primed;
   void qqs_pause_forget();   // Stop: drop the M2000 pause's saved modes
+  void qqs_pause_own();      // Filament page opened while paused: save the modes if the pause has none yet
+  void qqs_pause_poll();     // sys_poll: forget them once nothing is paused
 #endif
 
 #endif

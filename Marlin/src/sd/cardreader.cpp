@@ -206,7 +206,7 @@ char CardReader::qqs_job_lfn[QQS_JOB_LFN];
 void CardReader::qqs_83(char *buf, const dir_t &p) { createFilename(buf, p); }
 
 // v3.4.5: the printer's list order. Walks every entry the list shows (is_visible_entity, the same test
-// selectByIndex counts with) and keeps the cap with the largest qqs_key (folders, then newest), sorted
+// selectByIndex counts with) and keeps the cap folders and G-code files with the largest qqs_key (folders, then newest), sorted
 // largest first: ix[] = their Marlin file index, k[] = key. Ties: the later entry first. The web list
 // (M2013) keeps the same newest cap, so both show the same top of the list. Indexes stop at 255
 // (selectByIndex's limit). Returns how many were kept.
@@ -216,8 +216,9 @@ uint16_t CardReader::qqs_newest(uint32_t *k, uint8_t *ix, const uint16_t cap) {
   workDir.rewind();
   while (n < 256 && workDir.readDir(&p, longFilename) > 0) {
     if (!is_visible_entity(p)) continue;
-    const uint32_t key = qqs_key(p);
     const uint8_t at = n++;
+    if (fileIsBinary()) continue;              // .BIN (firmware) files: not ranked, they follow the list like the
+    const uint32_t key = qqs_key(p);           // web page, which does not show them (GPT R2-3)
     if (kept == cap) {                         // full: the smallest (last) goes if this one is at least as new
       if (!cap || key < k[cap - 1]) continue;
       kept--;

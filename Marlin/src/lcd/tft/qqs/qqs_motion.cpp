@@ -97,6 +97,16 @@ namespace qqs {
   static feedRate_t pz_feed;
   static bool pz_valid = false;   // GPT R1 F2: only an M2000 pause has them; M125 in a file pauses too
   void qqs_pause_forget() { pz_valid = false; qqs_pause_primed = false; }   // Stop
+  // GPT R2-2: a pause that did not come from M2000 (M125 in the file) gets its modes saved when the Filament
+  // page opens, before that page changes them; and whatever ended the pause (M2001, M24, Stop, an abort),
+  // nothing saved outlives it (sys_poll calls qqs_pause_poll).
+  void qqs_pause_own() {
+    if (pz_valid || !did_pause_print) return;
+    pz_rel = gcode.axis_relative;
+    pz_feed = feedrate_mm_s;
+    pz_valid = true;
+  }
+  void qqs_pause_poll() { if (!did_pause_print && (pz_valid || qqs_pause_primed)) qqs_pause_forget(); }
 #endif
 
 void qqs_M2000() {

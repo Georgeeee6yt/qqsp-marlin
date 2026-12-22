@@ -14,6 +14,7 @@
 #if ENABLED(QQS_UI)
 
 #include "qqs_ui_priv.h"
+#include "qqs_motion.h"
 #include "../tft.h"
 #include "../touch.h"
 #include "../../../module/temperature.h"
@@ -302,6 +303,7 @@ namespace qqs {
     // v3.2.31 (GPT review E03): the E direction can change outside the extruder page (M501 / M502 / settings load):
     // rewrite the DIR pins once the planner is idle. The direction bits stay as they are, only the pin level follows.
     ex_poll();                           // v3.2.32: extruder-page test clean-up, whatever screen is up
+    TERN_(ADVANCED_PAUSE_FEATURE, qqs_pause_poll());   // v3.4.5: saved pause modes don't outlive the pause
     #if ENABLED(QQS_ZADJ)
       // Z adjust from the UI: printing moves take it along by themselves; with nothing queued (paused, idle)
       // send M2018 once the UI's G-code slot is free. Dropped when there is nothing left to do.
