@@ -86,8 +86,8 @@ static void list_start(const char *arg) {
     if (!CardReader::qqs_next(L.dir, p, name, sizeof(name))) break;
     L.total++;
     const uint32_t key = CardReader::qqs_key(p);
-    if (L.kept >= LIST_MAX) {   // full: keep the newest LIST_MAX, drop the oldest
-      if (key <= L_key[0]) continue;
+    if (L.kept >= LIST_MAX) {   // full: keep the newest LIST_MAX, drop the oldest (a tie: the later entry
+      if (key < L_key[0]) continue;   //  stays, as in the printer's list, CardReader::qqs_newest)
       memmove(L_key, L_key + 1, (LIST_MAX - 1) * sizeof(L_key[0]));
       memmove(L_pos, L_pos + 1, (LIST_MAX - 1) * sizeof(L_pos[0]));
       L.kept--;
@@ -218,7 +218,7 @@ static bool is(const char *line, PGM_P cmd) {
 
 bool qqs_wifi_direct(const char *line) {
   if (is(line, PSTR("M2012"))) {
-    qqs_wdiag.hs_req = line[5] == ' ' && line[6] == 'H' && !qqs_wdiag.hs_bad;   // v3.4.5: 4 Mbps uploads
+    if (line[5] == ' ' && line[6] == 'H') qqs_wdiag.hs_req = 1;   // v3.4.5: a QQS1.12+ module (4 Mbps uploads)
     mks_m2012();
     return true;
   }

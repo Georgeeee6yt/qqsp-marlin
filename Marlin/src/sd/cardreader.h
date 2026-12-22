@@ -111,7 +111,7 @@ public:
     static bool qqs_open_dir(MediaFile &d, const char *path);    // path of 8.3 names from the root ("/A/B")
     static bool qqs_next(MediaFile &d, dir_t &p, char *name, const uint16_t cap);   // next folder / *.G* file
     static void qqs_83(char *buf, const dir_t &p);   // its 8.3 name ("NAME.EXT")
-    static uint16_t qqs_keys(uint32_t *k, const uint16_t cap);   // modified time per entry of workDir, in index order
+    static uint16_t qqs_newest(uint32_t *k, uint8_t *ix, const uint16_t cap);   // workDir's newest entries, newest first
     static inline uint32_t qqs_key(const dir_t &p) {   // folders first, then FAT date:time (newest = largest)
       return DIR_IS_SUBDIR(&p) ? 0xFFFFFFFFUL : (uint32_t(p.lastWriteDate) << 16 | p.lastWriteTime);
     }

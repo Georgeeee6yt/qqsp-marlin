@@ -150,9 +150,13 @@ void mks_wifi_start_file_upload(ESP_PROTOC_FRAME *packet){
 
    WRITE(MKS_WIFI_IO4, HIGH); //Остановить передачу от ESP
 
-   // v3.4.5: speed agreed on the last status poll (see qqs_wifi_diag.h); used once, re-armed by the next poll
-   qqs_wdiag.up_hs = qqs_wdiag.hs_req;
-   qqs_wdiag.hs_req = 0;
+   // v3.4.5: this upload's speed, decided here and told to the module (qqs_wifi_diag.h). Still at 115200;
+   // flush() returns once the bytes are out, long before the port is reset for the transfer below.
+   qqs_wdiag.up_hs = qqs_wdiag.hs_req && !qqs_wdiag.hs_bad;
+   if (qqs_wdiag.hs_req) {
+     MYSERIAL2.write(qqs_wdiag.up_hs ? "QQSU4\n" : "QQSU2\n");
+     MYSERIAL2.flush();
+   }
 
    dma_buff[0] = file_buff+FILE_BUFFER_SIZE;
    dma_buff[1] = file_buff+FILE_BUFFER_SIZE+ESP_PACKET_SIZE;

@@ -267,6 +267,7 @@ namespace qqs {
   static void stop_cancel() { ui.return_to_status(); }
   static void stop_confirm() {
     stopping = true;
+    TERN_(ADVANCED_PAUSE_FEATURE, qqs_pause_forget());
     ui.abort_print();             // EVENT_GCODE_SD_ABORT: lift, centre, G28
     ui.set_status(TR("停止中…抬起後歸零", "Stopping… lift, center, home"));
     ui.return_to_status();
@@ -309,23 +310,28 @@ namespace qqs {
   static uint32_t fb_size = 0;
 
   // v3.4.5: newest first by the files' modified time (folders on top). The FAT keeps directory order,
-  // which is copy order or reused slots, not time. fb_ord maps a list row to Marlin's file index.
+  // which is copy order or reused slots, not time. The newest 150 of the whole folder come first (the
+  // same 150 the web page shows), then any others in folder order. fb_ord maps a list row to Marlin's
+  // file index; fb_in marks the indexes already listed in fb_ord.
   #define FB_SORT_MAX 150
-  static uint8_t fb_ord[FB_SORT_MAX];
-  static uint16_t fb_sorted = 0, fb_sorted_of = 0xFFFF;   // entries sorted / file count they were sorted for
+  static uint8_t fb_ord[FB_SORT_MAX], fb_in[32];
+  static uint16_t fb_sorted = 0, fb_sorted_of = 0xFFFF;   // entries in fb_ord / file count they were sorted for
   static bool fb_dirty = true;                             // folder changed or card re-read
   static void fb_sort(const uint16_t count) {
     uint32_t k[FB_SORT_MAX];
-    fb_sorted = card.qqs_keys(k, _MIN(count, uint16_t(FB_SORT_MAX)));
-    for (uint16_t i = 0; i < fb_sorted; i++) {   // insertion sort, largest key first; ties: later entry first
-      uint16_t j = i;
-      while (j && k[fb_ord[j - 1]] <= k[i]) { fb_ord[j] = fb_ord[j - 1]; j--; }
-      fb_ord[j] = i;
-    }
+    fb_sorted = count ? card.qqs_newest(k, fb_ord, FB_SORT_MAX) : 0;
+    memset(fb_in, 0, sizeof(fb_in));
+    for (uint16_t i = 0; i < fb_sorted; i++) SBI(fb_in[fb_ord[i] >> 3], fb_ord[i] & 7);
     fb_sorted_of = count;
     fb_dirty = false;
   }
-  static uint16_t fb_idx(const uint16_t i) { return i < fb_sorted ? fb_ord[i] : i; }
+  static uint16_t fb_idx(const uint16_t i) {
+    if (i < fb_sorted) return fb_ord[i];
+    uint16_t skip = i - fb_sorted;             // the skip-th index not in fb_ord, in folder order
+    for (uint16_t n = 0; n < 256; n++)
+      if (!TEST(fb_in[n >> 3], n & 7) && !skip--) return n;
+    return i;
+  }
 
   // Long name if it is plain ASCII (the font has no glyphs for arbitrary CJK), else the 8.3 name.
   static void fb_display_name(char *out, const bool strip_ext) {
@@ -679,26 +685,34 @@ namespace qqs {
   static void fil_primed(const bool p) { TERN_(ADVANCED_PAUSE_FEATURE, if (printingIsPaused()) qqs_pause_primed = p); UNUSED(p); }
   static void fil_pla()  { set_noz(200); redraw(); }
   static void fil_petg() { set_noz(240); redraw(); }
+  // Whole command strings go through queue.inject(), which keeps 63 characters and silently drops the rest
+  // (GPT R1 F4: at a very low flow % the unload line could lose its tail). Refuse instead of cutting.
+  #define FIL_CMD_MAX int(sizeof(queue.injected_commands))
+  static void fil_long() { ui.set_status(TR("流量太低，無法進退料", "Flow too low for this")); redraw(); }
+  static bool fil_run(char *cmd) {   // M117 (normal status back afterwards) only when it still fits
+    if (int(strlen(cmd)) + 5 < FIL_CMD_MAX) strcat_P(cmd, PSTR("\nM117"));
+    return run(cmd);
+  }
   static void fil_load() {
     if (!noz_ready() || !bowden_calibrated()) return;
-    char cmd[64];
+    char cmd[FIL_CMD_MAX + 16];
     const int fast = _MAX(0, int(bowden()) - 40);
-    snprintf_P(cmd, sizeof(cmd), PSTR("M83\nG1 E%d F3000\nG1 E%d F300\nM82\nM117"), fil_mm(fast), fil_mm(70));
-    if (run(cmd)) { ui.set_status(TR("進料中…看到出料就好", "Loading… fast, then slow")); fil_primed(true); }
+    if (snprintf_P(cmd, sizeof(cmd), PSTR("M83\nG1 E%d F3000\nG1 E%d F300\nM82"), fil_mm(fast), fil_mm(70)) >= FIL_CMD_MAX) return fil_long();
+    if (fil_run(cmd)) { ui.set_status(TR("進料中…看到出料就好", "Loading… fast, then slow")); fil_primed(true); }
     redraw();
   }
   static void fil_unload() {
     if (!noz_ready()) return;
-    char cmd[64];
-    snprintf_P(cmd, sizeof(cmd), PSTR("M83\nG1 E%d F300\nG1 E-%d F3000\nG4 P2000\nG1 E-%d F3000\nM82\nM117"), fil_mm(5), fil_mm(15), fil_mm(int(bowden()) + 40));
-    if (run(cmd)) { ui.set_status(TR("退料中…", "Unloading…")); fil_primed(false); }
+    char cmd[FIL_CMD_MAX + 16];
+    if (snprintf_P(cmd, sizeof(cmd), PSTR("M83\nG1 E%d F300\nG1 E-%d F3000\nG4 P2000\nG1 E-%d F3000\nM82"), fil_mm(5), fil_mm(15), fil_mm(int(bowden()) + 40)) >= FIL_CMD_MAX) return fil_long();
+    if (fil_run(cmd)) { ui.set_status(TR("退料中…", "Unloading…")); fil_primed(false); }
     redraw();
   }
   static void fil_e(const int mm, const int f) {
     if (!noz_ready()) return;
-    char cmd[40];
-    snprintf_P(cmd, sizeof(cmd), PSTR("M83\nG1 E%d F%d\nM82\nM117"), fil_mm(mm), f);
-    if (run(cmd)) { ui.set_status(mm > 0 ? TR("擠出 10 mm", "Extrude 10 mm") : TR("回抽 10 mm", "Retract 10 mm")); fil_primed(mm > 0); }
+    char cmd[FIL_CMD_MAX + 16];
+    if (snprintf_P(cmd, sizeof(cmd), PSTR("M83\nG1 E%d F%d\nM82"), fil_mm(mm), f) >= FIL_CMD_MAX) return fil_long();
+    if (fil_run(cmd)) { ui.set_status(mm > 0 ? TR("擠出 10 mm", "Extrude 10 mm") : TR("回抽 10 mm", "Retract 10 mm")); fil_primed(mm > 0); }
     redraw();
   }
   static void fil_extrude() { fil_e(10, 300); }
@@ -1119,7 +1133,7 @@ namespace qqs {
         0, 0,
       #endif
       get_fan(), feedrate_percentage, planner.flow_percentage[0], int(lroundf(bs_total * 100)), qqs_settings.anim_off ? 1 : 0,
-      qqs_wdiag.hs_req);   // v3.4.5: h=1 = next upload may run at 4 Mbps
+      qqs_wdiag.hs_req && !qqs_wdiag.hs_bad);   // v3.4.5: h=1 = uploads run at 4 Mbps (the board says so per upload)
     out(b);
     // The name is taken once, on the first poll of a job: card.longFilename / filename are CardReader's scratch
     // buffers and any later directory listing (M20 from a slicer, ...) overwrites them. The module polls every

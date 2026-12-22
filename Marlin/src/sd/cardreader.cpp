@@ -205,15 +205,28 @@ char CardReader::qqs_job_lfn[QQS_JOB_LFN];
 
 void CardReader::qqs_83(char *buf, const dir_t &p) { createFilename(buf, p); }
 
-// v3.4.5: sort key (qqs_key) of each entry the printer's list shows (is_visible_entity, the same test
-// selectByIndex counts with), in index order. Returns how many were stored (at most cap).
-uint16_t CardReader::qqs_keys(uint32_t *k, const uint16_t cap) {
+// v3.4.5: the printer's list order. Walks every entry the list shows (is_visible_entity, the same test
+// selectByIndex counts with) and keeps the cap with the largest qqs_key (folders, then newest), sorted
+// largest first: ix[] = their Marlin file index, k[] = key. Ties: the later entry first. The web list
+// (M2013) keeps the same newest cap, so both show the same top of the list. Indexes stop at 255
+// (selectByIndex's limit). Returns how many were kept.
+uint16_t CardReader::qqs_newest(uint32_t *k, uint8_t *ix, const uint16_t cap) {
   dir_t p;
-  uint16_t n = 0;
+  uint16_t kept = 0, n = 0;
   workDir.rewind();
-  while (n < cap && workDir.readDir(&p, longFilename) > 0)
-    if (is_visible_entity(p)) k[n++] = qqs_key(p);
-  return n;
+  while (n < 256 && workDir.readDir(&p, longFilename) > 0) {
+    if (!is_visible_entity(p)) continue;
+    const uint32_t key = qqs_key(p);
+    const uint8_t at = n++;
+    if (kept == cap) {                         // full: the smallest (last) goes if this one is at least as new
+      if (!cap || key < k[cap - 1]) continue;
+      kept--;
+    }
+    uint16_t j = kept++;
+    while (j && k[j - 1] <= key) { k[j] = k[j - 1]; ix[j] = ix[j - 1]; j--; }
+    k[j] = key; ix[j] = at;
+  }
+  return kept;
 }
 
 bool CardReader::qqs_open_dir(MediaFile &d, const char *path) {

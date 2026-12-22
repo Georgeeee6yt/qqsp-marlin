@@ -95,6 +95,8 @@ namespace qqs {
   // absolute, and a print whose next move has no F would crawl at 5 mm/s.
   static axis_bits_t pz_rel;
   static feedRate_t pz_feed;
+  static bool pz_valid = false;   // GPT R1 F2: only an M2000 pause has them; M125 in a file pauses too
+  void qqs_pause_forget() { pz_valid = false; qqs_pause_primed = false; }   // Stop
 #endif
 
 void qqs_M2000() {
@@ -102,6 +104,7 @@ void qqs_M2000() {
     if (did_pause_print) return;
     pz_rel = gcode.axis_relative;
     pz_feed = feedrate_mm_s;
+    pz_valid = true;
     qqs_pause_primed = false;
     const xyz_pos_t park = qqs::park_point(current_position);
     ui.set_status(TR("停靠中…", "Parking…"));
@@ -148,8 +151,11 @@ void qqs_M2001() {
     if (!did_pause_print) return;
     ui.set_status(TR("回到原位…", "Returning…"));
     qqs_resume_unpark();
-    gcode.axis_relative = pz_rel;   // after the moves above (they use their own feedrates)
-    feedrate_mm_s = pz_feed;
+    if (pz_valid) {                 // after the moves above (they use their own feedrates)
+      gcode.axis_relative = pz_rel;
+      feedrate_mm_s = pz_feed;
+    }
+    pz_valid = false;
     ui.set_status(TR("繼續列印", "Resume Print"));
   #endif
 }
