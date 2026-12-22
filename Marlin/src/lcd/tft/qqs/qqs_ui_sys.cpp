@@ -15,6 +15,33 @@
 
 #include "qqs_ui_priv.h"
 #include "qqs_motion.h"
+
+// v3.4.5: measure instead of guess (GPT memory review). At the very start of setup() the RAM between the end
+// of the static data and the stack is painted with a pattern; qqs_stack_free() counts how much of it, from
+// the heap's top upward, the stack has never reached. Also the cause of the last reset, read before Marlin
+// clears the flags. Both on the System page.
+extern "C" char _end;
+static constexpr uint32_t QQS_PAINT = 0xC5A3C5A3;
+static uint32_t *qqs_paint_lo, *qqs_paint_hi;
+uint8_t qqs_reset_cause;   // 'W' watchdog, 'S' software, 'P' power on, 'R' reset pin, 0 unknown
+void qqs_boot_paint() {
+  const uint32_t csr = RCC->CSR;   // power-on sets PINRSTF too: check POR before PIN
+  qqs_reset_cause = (csr & (RCC_CSR_IWDGRSTF | RCC_CSR_WWDGRSTF)) ? 'W' : (csr & RCC_CSR_SFTRSTF) ? 'S'
+                  : (csr & RCC_CSR_PORRSTF) ? 'P' : (csr & RCC_CSR_PINRSTF) ? 'R' : 0;
+  uint32_t sp;
+  __asm volatile ("mov %0, sp" : "=r" (sp));
+  // from the heap's current top, not _end: static constructors may already have malloc'ed something there
+  qqs_paint_lo = (uint32_t *)((_MAX(uint32_t(&_end), uint32_t(_sbrk(0))) + 3) & ~3UL);
+  qqs_paint_hi = (uint32_t *)((sp - 512) & ~3UL);   // well clear of setup()'s own frame and any interrupt
+  for (uint32_t *p = qqs_paint_lo; p < qqs_paint_hi; p++) *p = QQS_PAINT;
+}
+uint32_t qqs_stack_free() {   // bytes never touched since boot (0 if the paint never ran)
+  uint32_t *p = (uint32_t *)((uint32_t(_sbrk(0)) + 3) & ~3UL);
+  if (p < qqs_paint_lo) p = qqs_paint_lo;
+  uint32_t n = 0;
+  while (p < qqs_paint_hi && *p == QQS_PAINT) { p++; n++; }
+  return n * 4;
+}
 #include "../tft.h"
 #include "../touch.h"
 #include "../../../module/temperature.h"

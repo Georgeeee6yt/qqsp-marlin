@@ -62,6 +62,9 @@ void qqs_settings_reset() {
   qqs_settings.show_remeasure_diff = 1;
 }
 
+extern uint8_t qqs_reset_cause;
+uint32_t qqs_stack_free();
+
 namespace qqs {
 
   #define PREHEAT_NOZZLE 140
@@ -915,7 +918,7 @@ namespace qqs {
     auto row = [&](const char *label, const char *val) {
       text(10, y, F_S, C_MUTED, C_BG, label);
       text(118, y, F_S, C_TEXT, C_BG, val);
-      y += 18;
+      y += 16;   // v3.4.5: 9 rows (was 18 for 8)
     };
     row(TR("主板韌體", "Board firmware"), "Marlin " QQS_FW_VERSION " (QQS-Pro)");
     #ifdef MKS_WIFI
@@ -933,6 +936,12 @@ namespace qqs {
     sprintf_P(v, PSTR("R %s   L %s"), f2(a, delta_radius), f2(b, delta_diagonal_rod)); row(TR("半徑／連桿", "Radius / rod"), v);
     sprintf_P(v, PSTR("%s mm"), fmt_signed2(qqs_settings.layer_offset));                row(TR("第一層偏移", "First-layer offset"), v);
     sprintf_P(v, PSTR("%s"), f2(a, planner.settings.axis_steps_per_mm[E_AXIS]));       row(TR("E 步數", "E steps"), v);
+    {   // v3.4.5: stack never reached since boot + why the board last restarted
+      const char *why = qqs_reset_cause == 'W' ? TR("卡住重開", "Watchdog") : qqs_reset_cause == 'S' ? TR("軟體重開", "Software")
+                      : qqs_reset_cause == 'P' ? TR("開機", "Power on") : qqs_reset_cause == 'R' ? TR("重置鍵", "Reset key") : "?";
+      sprintf_P(v, TR("剩 %lu B   上次 %s", "%lu B free   Last: %s"), (unsigned long)qqs_stack_free(), why);   // drawn with F_S
+      row("RAM", v);
+    }
 
     Btn d; d.icon = &qqs_i18_refresh; d.label = TR("馬達驅動重測", "Motor Test"); d.enabled = !job_active();
     button(4, 184, 154, 52, d, go_drv_test);
