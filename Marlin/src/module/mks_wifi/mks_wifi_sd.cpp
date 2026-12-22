@@ -122,6 +122,9 @@ uint8_t get_dos_filename(char *filename, char* dosfilename){
 // lets the module send again. Before v3.2.20 a failed mount / open left the heaters at 0 and IO4 high.
 static void upload_leave(const int16_t bed, const int16_t e0) {
    WRITE(MKS_WIFI_IO4, LOW); //Включить передачу от ESP
+   #if HAS_THERMAL_PROTECTION
+     thermalManager.qqs_tr_reset();   // v3.4.5: heat up again as "first heating"
+   #endif
    thermalManager.setTargetBed(bed);
    thermalManager.setTargetHotend(e0, 0);
    thermalManager.task();     // PWM back on now, not at the next idle()
@@ -147,6 +150,14 @@ void mks_wifi_start_file_upload(ESP_PROTOC_FRAME *packet){
 
    WRITE(MKS_WIFI_IO4, HIGH); //Остановить передачу от ESP
 
+   // v3.4.5: this upload's speed, decided here and told to the module (qqs_wifi_diag.h). Still at 115200;
+   // flush() returns once the bytes are out, long before the port is reset for the transfer below.
+   qqs_wdiag.up_hs = qqs_wdiag.hs_req && !qqs_wdiag.hs_bad;
+   if (qqs_wdiag.hs_req) {
+     MYSERIAL2.write(qqs_wdiag.up_hs ? "QQSU4\n" : "QQSU2\n");
+     MYSERIAL2.flush();
+   }
+
    dma_buff[0] = file_buff+FILE_BUFFER_SIZE;
    dma_buff[1] = file_buff+FILE_BUFFER_SIZE+ESP_PACKET_SIZE;
 
@@ -155,9 +166,12 @@ void mks_wifi_start_file_upload(ESP_PROTOC_FRAME *packet){
    
    DEBUG("Saved target temp E0 %d Bed %d",save_e0,save_bed);
    
-   thermalManager.setTargetBed(0);
-   thermalManager.setTargetHotend(0,0);
-   thermalManager.task();
+   // v3.4.5: heaters off right now. setTarget + task() was not enough: task() returns early when no new
+   // temperature sample is ready, leaving the PWM (and the runaway check) as they were for the whole upload.
+   thermalManager.disable_all_heaters();
+   #if HAS_THERMAL_PROTECTION
+     thermalManager.qqs_tr_reset();
+   #endif
  	//Установить имя файла. Смещение на 3 байта, чтобы добавить путь к диску
    file_name[0]='0';
    file_name[1]=':';
@@ -410,9 +424,10 @@ void mks_wifi_start_file_upload(ESP_PROTOC_FRAME *packet){
          mks_end_transmit();
          #endif
          qqs_wdiag.up_reason = (fail_reason == 'T' && dma_timeout) ? 'Z' : fail_reason;
+         if (qqs_wdiag.up_hs) qqs_wdiag.hs_bad = 1;   // v3.4.5: back to 2 Mbps until the next power-up
          {
-           char m[48];
-           sprintf(m, "Upload failed %c pk%lu %lu/%luKB", qqs_wdiag.up_reason, (unsigned long)pk_count,
+           char m[52];
+           sprintf(m, "Upload failed %c%s pk%lu %lu/%luKB", qqs_wdiag.up_reason, qqs_wdiag.up_hs ? " 4M" : "", (unsigned long)pk_count,
                    (unsigned long)(file_inc_size / 1024), (unsigned long)(file_size / 1024));
            ui.set_status(m, true);
          }

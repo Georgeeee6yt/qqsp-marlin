@@ -111,6 +111,10 @@ public:
     static bool qqs_open_dir(MediaFile &d, const char *path);    // path of 8.3 names from the root ("/A/B")
     static bool qqs_next(MediaFile &d, dir_t &p, char *name, const uint16_t cap);   // next folder / *.G* file
     static void qqs_83(char *buf, const dir_t &p);   // its 8.3 name ("NAME.EXT")
+    static uint16_t qqs_newest(uint32_t *k, uint8_t *ix, const uint16_t cap);   // workDir's newest entries, newest first
+    static inline uint32_t qqs_key(const dir_t &p) {   // folders first, then FAT date:time (newest = largest)
+      return DIR_IS_SUBDIR(&p) ? 0xFFFFFFFFUL : (uint32_t(p.lastWriteDate) << 16 | p.lastWriteTime);
+    }
   #endif
   static char filename[FILENAME_LENGTH],            // DOS 8.3 filename of the selected item
               longFilename[LONG_FILENAME_LENGTH];   // Long name of the selected item

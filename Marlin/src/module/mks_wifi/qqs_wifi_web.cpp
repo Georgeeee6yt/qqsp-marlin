@@ -5,7 +5,7 @@
  * (qqs_wifi_direct), not through the command queue, so the page gets an answer even while a command runs:
  *   M2012          status ("QQS s=…", "QQSN <name>"), see qqs::wifi_status()
  *   M2013 H<hex>   list a folder (hex of its 8.3 path, "" = root):
- *                    "QQSF <d|f> <size> <hex 8.3 name> <name in UTF-8>" per entry, in directory order,
+ *                    "QQSF <d|f> <size> <hex 8.3 name> <name in UTF-8>" per entry, oldest first (v3.4.5),
  *                    then "QQSE <count> <code>"  0 ok, 1 cut at LIST_MAX, 3 no such folder, 4 no card, 5 bad argument
  *                  The lines go out a few at a time from idle() (the link is 115200 baud: ~10 KB/s).
  *   M2014 H<hex>   start printing a file (hex of its 8.3 path from the root):
@@ -34,6 +34,7 @@
 #include "mks_wifi_gcodes.h"
 #include "qqs_espflash.h"
 #include "qqs_wifi_web.h"
+#include "../../lcd/tft/qqs/qqs_wifi_diag.h"
 
 namespace qqs { bool wifi_can_start(); void wifi_started(); uint8_t wifi_ctl(const uint8_t a); }
 
@@ -64,7 +65,11 @@ static bool unhex(const char *a, char *o, const size_t cap) {
 #define LIST_MAX 150
 #define NAME_MAX 300
 
-static struct { bool on; uint16_t n; MediaFile dir; } L;
+static struct { bool on; uint16_t n, kept, total; MediaFile dir; } L;
+// v3.4.5: sent oldest first by modified time (the page lists files in reverse = newest first, like the
+// printer). Gathered in list_start; L_pos = the entry's place in the folder (32-byte slots).
+static uint16_t L_pos[LIST_MAX];
+static uint32_t L_key[LIST_MAX];
 
 static void list_start(const char *arg) {
   char path[80];
@@ -73,6 +78,24 @@ static void list_start(const char *arg) {
   if (!card.isMounted() && !printingIsActive() && !printingIsPaused()) card.mount();   // no card-detect pin
   if (!card.isMounted()) { out("QQSE 0 4\n"); return; }
   if (!CardReader::qqs_open_dir(L.dir, path)) { out("QQSE 0 3\n"); return; }
+  dir_t p;
+  char name[NAME_MAX];
+  L.kept = L.total = 0;
+  for (;;) {
+    const uint32_t at = L.dir.curPosition();   // qqs_next from here returns the same entry again
+    if (!CardReader::qqs_next(L.dir, p, name, sizeof(name))) break;
+    L.total++;
+    const uint32_t key = CardReader::qqs_key(p);
+    if (L.kept >= LIST_MAX) {   // full: keep the newest LIST_MAX, drop the oldest (a tie: the later entry
+      if (key < L_key[0]) continue;   //  stays, as in the printer's list, CardReader::qqs_newest)
+      memmove(L_key, L_key + 1, (LIST_MAX - 1) * sizeof(L_key[0]));
+      memmove(L_pos, L_pos + 1, (LIST_MAX - 1) * sizeof(L_pos[0]));
+      L.kept--;
+    }
+    uint16_t j = L.kept++;   // insertion sort, smallest key first; ties keep folder order
+    while (j && L_key[j - 1] > key) { L_key[j] = L_key[j - 1]; L_pos[j] = L_pos[j - 1]; j--; }
+    L_key[j] = key; L_pos[j] = at / 32;
+  }
   L.n = 0;
   L.on = true;
 }
@@ -83,10 +106,11 @@ static void list_pump() {
     if (!card.isMounted()) { L.on = false; out("QQSE 0 4\n"); return; }
     dir_t p;
     char name[NAME_MAX];
-    const bool more = L.n < LIST_MAX && CardReader::qqs_next(L.dir, p, name, sizeof(name));
+    const bool more = L.n < L.kept && L.dir.seekSet(uint32_t(L_pos[L.n]) * 32)
+                      && CardReader::qqs_next(L.dir, p, name, sizeof(name));
     if (!more) {
       char b[24];
-      sprintf_P(b, PSTR("QQSE %u %u\n"), L.n, L.n >= LIST_MAX ? 1 : 0);
+      sprintf_P(b, PSTR("QQSE %u %u\n"), L.n, L.total > L.n ? 1 : 0);
       out(b);
       L.on = false;
       return;
@@ -193,7 +217,11 @@ static bool is(const char *line, PGM_P cmd) {
 }
 
 bool qqs_wifi_direct(const char *line) {
-  if (is(line, PSTR("M2012"))) { mks_m2012(); return true; }
+  if (is(line, PSTR("M2012"))) {
+    if (line[5] == ' ' && line[6] == 'H') qqs_wdiag.hs_req = 1;   // v3.4.5: a QQS1.12+ module (4 Mbps uploads)
+    mks_m2012();
+    return true;
+  }
   if (is(line, PSTR("M2013"))) { list_start(line + 5); return true; }
   if (is(line, PSTR("M2014"))) { print_start(line + 5); return true; }
   if (is(line, PSTR("M2015"))) { ctl(line + 5); return true; }

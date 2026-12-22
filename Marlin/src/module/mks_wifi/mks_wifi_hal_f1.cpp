@@ -1,4 +1,5 @@
 #include "mks_wifi_hal_f1.h"
+#include "../../lcd/tft/qqs/qqs_wifi_diag.h"
 #include "../../libs/Segger/log.h"
 
 #ifdef STM32F1
@@ -36,7 +37,9 @@ void mks_wifi_hw_prepare(unsigned int buf, unsigned int count){
    RCC->APB2RSTR &= ~RCC_APB2RSTR_USART1RST;
 
    USART1->CR1 = USART_CR1_UE;
-   USART1->BRR = 0x25;
+   // v3.4.5: 4,000,000 baud when both sides agreed (72 MHz / 18; the ESP8266 hits it exactly too: 80 MHz / 20).
+   // 0x25 = 72 MHz / 37 = 1,945,946 baud (the module's 1,958,400 really runs at 80 MHz / 40 = 2,000,000).
+   USART1->BRR = qqs_wdiag.up_hs ? 0x12 : 0x25;
    USART1->CR2 = 0;
    USART1->CR3 = USART_CR3_DMAR;
    USART1->SR = 0;

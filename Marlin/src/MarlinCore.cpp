@@ -1145,7 +1145,11 @@ inline void tmc_standby_setup() {
  *  - Open Touch Screen Calibration screen, if not calibrated
  *  - Set Marlin to RUNNING State
  */
+#if ENABLED(QQS_UI)
+  void qqs_boot_paint();
+#endif
 void setup() {
+  TERN_(QQS_UI, qqs_boot_paint());   // QQS-Pro v3.4.5: stack high-water + reset cause (qqs_ui_sys.cpp)
   #ifdef FASTIO_INIT
     FASTIO_INIT();
   #endif

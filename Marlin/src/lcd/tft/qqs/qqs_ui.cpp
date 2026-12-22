@@ -14,6 +14,7 @@
 #include "qqs_ui_priv.h"
 #include "qqs_tools.h"
 #include "qqs_settings.h"
+#include "qqs_wifi_diag.h"
 #include "../tft.h"
 #include "../touch.h"
 #include "../../marlinui.h"
@@ -60,6 +61,9 @@ void qqs_settings_reset() {
   qqs_settings.one_way_approach    = 1;
   qqs_settings.show_remeasure_diff = 1;
 }
+
+extern uint8_t qqs_reset_cause;
+uint32_t qqs_stack_free();
 
 namespace qqs {
 
@@ -266,6 +270,7 @@ namespace qqs {
   static void stop_cancel() { ui.return_to_status(); }
   static void stop_confirm() {
     stopping = true;
+    TERN_(ADVANCED_PAUSE_FEATURE, qqs_pause_forget());
     ui.abort_print();             // EVENT_GCODE_SD_ABORT: lift, centre, G28
     ui.set_status(TR("停止中…抬起後歸零", "Stopping… lift, center, home"));
     ui.return_to_status();
@@ -306,6 +311,30 @@ namespace qqs {
   static char fb_dos[13];  // 8.3 name of the file waiting for confirmation
   static char fb_name[FB_NAME_MAX];            // its display name
   static uint32_t fb_size = 0;
+
+  // v3.4.5: newest first by the files' modified time (folders on top). The FAT keeps directory order,
+  // which is copy order or reused slots, not time. The newest 150 of the whole folder come first (the
+  // same 150 the web page shows), then any others in folder order. fb_ord maps a list row to Marlin's
+  // file index; fb_in marks the indexes already listed in fb_ord.
+  #define FB_SORT_MAX 150
+  static uint8_t fb_ord[FB_SORT_MAX], fb_in[32];
+  static uint16_t fb_sorted = 0, fb_sorted_of = 0xFFFF;   // entries in fb_ord / file count they were sorted for
+  static bool fb_dirty = true;                             // folder changed or card re-read
+  static void fb_sort(const uint16_t count) {
+    uint32_t k[FB_SORT_MAX];
+    fb_sorted = count ? card.qqs_newest(k, fb_ord, FB_SORT_MAX) : 0;
+    memset(fb_in, 0, sizeof(fb_in));
+    for (uint16_t i = 0; i < fb_sorted; i++) SBI(fb_in[fb_ord[i] >> 3], fb_ord[i] & 7);
+    fb_sorted_of = count;
+    fb_dirty = false;
+  }
+  static uint16_t fb_idx(const uint16_t i) {
+    if (i < fb_sorted) return fb_ord[i];
+    uint16_t skip = i - fb_sorted;             // the skip-th index not in fb_ord, in folder order
+    for (uint16_t n = 0; n < 256; n++)
+      if (!TEST(fb_in[n >> 3], n & 7) && !skip--) return n;
+    return i;
+  }
 
   // Long name if it is plain ASCII (the font has no glyphs for arbitrary CJK), else the 8.3 name.
   static void fb_display_name(char *out, const bool strip_ext) {
@@ -352,18 +381,19 @@ namespace qqs {
   static void fb_back() {
     if (card.flag.workDirIsRoot) { ui.return_to_status(); return; }
     card.cdup();
+    fb_dirty = true;
     if (fb_depth) fb_depth--;
     fb_page = 0;
     redraw();
   }
-  static void fb_refresh() { if (busy_refuse()) return; card.mount(); fb_page = 0; fb_depth = 0; if (card.isMounted()) ui.reset_status(); else ui.set_status(TR("讀不到 SD 卡", "No SD card")); redraw(); }
+  static void fb_refresh() { if (busy_refuse()) return; card.mount(); fb_dirty = true; fb_page = 0; fb_depth = 0; if (card.isMounted()) ui.reset_status(); else ui.set_status(TR("讀不到 SD 卡", "No SD card")); redraw(); }
   static void fb_prev() { if (fb_page) fb_page--; redraw(); }
   static void fb_next() { if ((fb_page + 1) * FB_ROWS < fb_count) fb_page++; redraw(); }
 
   static void fb_tap(const uint8_t row) {
     const uint16_t i = fb_page * FB_ROWS + row;
     if (i >= fb_count) return;
-    card.getfilename_sorted(SD_ORDER(i, fb_count));
+    card.getfilename_sorted(fb_idx(i));
     if (card.flag.filenameIsDir) {
       const uint8_t d = fb_depth;   // depth before the cd
       char n[FB_NAME_MAX];
@@ -371,6 +401,7 @@ namespace qqs {
       fb_fit(n, F_M, 180);
       if (d < COUNT(fb_dirname)) { strncpy(fb_dirname[d], n, sizeof(fb_dirname[0]) - 1); fb_dirname[d][sizeof(fb_dirname[0]) - 1] = '\0'; }
       card.cd(card.filename);
+      fb_dirty = true;
       fb_depth++;
       fb_page = 0;
       redraw();
@@ -402,7 +433,8 @@ namespace qqs {
       touch.add_control(BUTTON, TFT_WIDTH - 52, 0, 52, HEADER_H + 6, (intptr_t)fb_refresh);
     }
 
-    fb_count = card.isMounted() ? card.get_num_Files() : 0;
+    fb_count = card.isMounted() ? _MIN(card.get_num_Files(), uint16_t(256)) : 0;   // selectByIndex takes a uint8_t (GPT R2-3)
+    if (fb_dirty || fb_count != fb_sorted_of) fb_sort(fb_count);
     const uint16_t pages = _MAX(1, (fb_count + FB_ROWS - 1) / FB_ROWS);
     if (fb_page >= pages) fb_page = pages - 1;
 
@@ -419,7 +451,7 @@ namespace qqs {
       const uint16_t i = fb_page * FB_ROWS + r;
       if (i >= fb_count) { canvas(4, y, FB_LIST_W, FB_ROW_H, C_BG); continue; }
 
-      card.getfilename_sorted(SD_ORDER(i, fb_count));
+      card.getfilename_sorted(fb_idx(i));
       const bool dir = card.flag.filenameIsDir;
       char n[FB_NAME_MAX];
       fb_display_name(n, !dir);
@@ -502,7 +534,7 @@ namespace qqs {
     // re-mounting the SD card in the middle of it reset the board.
     if (!job_active() && busy_refuse()) return;
     // QQS-Pro has no card-detect pin: (re)mount on every tap, like the stock firmware.
-    if (!job_active()) card.mount();
+    if (!job_active()) { card.mount(); fb_dirty = true; }
     if (card.isMounted()) { fb_page = 0; fb_depth = 0; ui.goto_screen(files_screen); }
     else { ui.set_status(TR("讀不到 SD 卡", "No SD card")); redraw(); }
   }
@@ -526,7 +558,10 @@ namespace qqs {
   static void filament_screen();
   static void settings_screen();
   static void act_move()     { ui.goto_screen(move_screen); }
-  static void act_filament() { ui.goto_screen(filament_screen); }
+  static void act_filament() {
+    TERN_(ADVANCED_PAUSE_FEATURE, if (printingIsPaused()) qqs_pause_own());   // v3.4.5 (GPT R2-2)
+    ui.goto_screen(filament_screen);
+  }
   static void act_settings() { ui.goto_screen(settings_screen); }
 
 
@@ -646,25 +681,48 @@ namespace qqs {
     return t >= 180 && thermalManager.wholeDegHotend(0) >= t - 5;
   }
 
+  // v3.4.5: the Filament page also opens while a print is paused (the print screen's Filament button).
+  // Lengths ignore the print's flow % and M200 volumetric mode; Load / Extrude leave the nozzle
+  // primed, so resuming skips the pause's un-retract (qqs_pause_primed, pause.cpp).
+  static int fil_mm(const int mm) {   // undo e_factor (flow % and, if the print set M200, volumetric mode)
+    const long v = lroundf(mm / _MAX(planner.e_factor[0], 0.05f));
+    return int(constrain(v, -(EXTRUDE_MAXLENGTH - 10), EXTRUDE_MAXLENGTH - 10));
+  }
+  static void fil_primed(const bool p) { TERN_(ADVANCED_PAUSE_FEATURE, if (printingIsPaused()) qqs_pause_primed = p); UNUSED(p); }
   static void fil_pla()  { set_noz(200); redraw(); }
   static void fil_petg() { set_noz(240); redraw(); }
+  // Whole command strings go through queue.inject(), which keeps 63 characters and silently drops the rest
+  // (GPT R1 F4: at a very low flow % the unload line could lose its tail). Refuse instead of cutting.
+  #define FIL_CMD_MAX int(sizeof(queue.injected_commands))
+  static void fil_long() { ui.set_status(TR("流量太低，無法進退料", "Flow too low for this")); redraw(); }
+  static bool fil_run(char *cmd) {   // M117 (normal status back afterwards) only when it still fits
+    if (int(strlen(cmd)) + 5 < FIL_CMD_MAX) strcat_P(cmd, PSTR("\nM117"));
+    return run(cmd);
+  }
   static void fil_load() {
     if (!noz_ready() || !bowden_calibrated()) return;
-    char cmd[64];
+    char cmd[FIL_CMD_MAX + 16];
     const int fast = _MAX(0, int(bowden()) - 40);
-    snprintf_P(cmd, sizeof(cmd), PSTR("M83\nG1 E%d F3000\nG1 E70 F300\nM82\nM117"), fast);
-    if (run(cmd)) ui.set_status(TR("進料中…看到出料就好", "Loading… fast, then slow"));
+    if (snprintf_P(cmd, sizeof(cmd), PSTR("M83\nG1 E%d F3000\nG1 E%d F300\nM82"), fil_mm(fast), fil_mm(70)) >= FIL_CMD_MAX) return fil_long();
+    if (fil_run(cmd)) { ui.set_status(TR("進料中…看到出料就好", "Loading… fast, then slow")); fil_primed(true); }
     redraw();
   }
   static void fil_unload() {
     if (!noz_ready()) return;
-    char cmd[64];
-    snprintf_P(cmd, sizeof(cmd), PSTR("M83\nG1 E5 F300\nG1 E-15 F3000\nG4 P2000\nG1 E-%d F3000\nM82\nM117"), _MIN(int(bowden()) + 40, EXTRUDE_MAXLENGTH - 10));
-    if (run(cmd)) ui.set_status(TR("退料中…", "Unloading…"));
+    char cmd[FIL_CMD_MAX + 16];
+    if (snprintf_P(cmd, sizeof(cmd), PSTR("M83\nG1 E%d F300\nG1 E-%d F3000\nG4 P2000\nG1 E-%d F3000\nM82"), fil_mm(5), fil_mm(15), fil_mm(int(bowden()) + 40)) >= FIL_CMD_MAX) return fil_long();
+    if (fil_run(cmd)) { ui.set_status(TR("退料中…", "Unloading…")); fil_primed(false); }
     redraw();
   }
-  static void fil_extrude() { if (noz_ready() && run("M83\nG1 E10 F300\nM82\nM117")) ui.set_status(TR("擠出 10 mm", "Extrude 10 mm")); redraw(); }
-  static void fil_retract() { if (noz_ready() && run("M83\nG1 E-10 F1200\nM82\nM117")) ui.set_status(TR("回抽 10 mm", "Retract 10 mm")); redraw(); }
+  static void fil_e(const int mm, const int f) {
+    if (!noz_ready()) return;
+    char cmd[FIL_CMD_MAX + 16];
+    if (snprintf_P(cmd, sizeof(cmd), PSTR("M83\nG1 E%d F%d\nM82"), fil_mm(mm), f) >= FIL_CMD_MAX) return fil_long();
+    if (fil_run(cmd)) { ui.set_status(mm > 0 ? TR("擠出 10 mm", "Extrude 10 mm") : TR("回抽 10 mm", "Retract 10 mm")); fil_primed(mm > 0); }
+    redraw();
+  }
+  static void fil_extrude() { fil_e(10, 300); }
+  static void fil_retract() { fil_e(-10, 1200); }
 
   // --- Bowden calibration ---
   static uint8_t bc_state = 0;   // 0 intro, 1 feeding, 2 result, 3 stopping (waiting for M410)
@@ -830,8 +888,16 @@ namespace qqs {
 
     { Btn b; b.icon = &qqs_i18_chevrons_down; b.label = TR("擠出", "Extrude"); b.sub = "10 mm"; b.enabled = ready; button(4, 162, 102, 74, b, fil_extrude); }
     { Btn b; b.icon = &qqs_i18_chevrons_up;   b.label = TR("回抽", "Retract"); b.sub = "10 mm"; b.enabled = ready; button(110, 162, 102, 74, b, fil_retract); }
-    sprintf_P(buf, PSTR("%d mm"), int(bowden()));
-    { Btn b; b.icon = &qqs_i18_ruler_2; b.label = TR("管長校正", "Tube length"); b.sub = buf; button(216, 162, 100, 74, b, fil_bowden); }
+    if (printingIsPaused()) {   // v3.4.5: paused print: no tube measuring; a reminder in its place
+      canvas(216, 162, 100, 74, C_BG);
+      text(4, 6, F_S, C_WARN, C_BG, TR("繼續前先把", "Clean the"));
+      text(4, 24, F_S, C_WARN, C_BG, TR("噴頭上的殘料", "nozzle before"));
+      text(4, 42, F_S, C_WARN, C_BG, TR("擦乾淨", "Resume"));
+    }
+    else {
+      sprintf_P(buf, PSTR("%d mm"), int(bowden()));
+      Btn b; b.icon = &qqs_i18_ruler_2; b.label = TR("管長校正", "Tube length"); b.sub = buf; button(216, 162, 100, 74, b, fil_bowden);
+    }
   }
 
   // =========================================================================
@@ -852,7 +918,7 @@ namespace qqs {
     auto row = [&](const char *label, const char *val) {
       text(10, y, F_S, C_MUTED, C_BG, label);
       text(118, y, F_S, C_TEXT, C_BG, val);
-      y += 18;
+      y += 16;   // v3.4.5: 9 rows (was 18 for 8)
     };
     row(TR("主板韌體", "Board firmware"), "Marlin " QQS_FW_VERSION " (QQS-Pro)");
     #ifdef MKS_WIFI
@@ -870,6 +936,12 @@ namespace qqs {
     sprintf_P(v, PSTR("R %s   L %s"), f2(a, delta_radius), f2(b, delta_diagonal_rod)); row(TR("半徑／連桿", "Radius / rod"), v);
     sprintf_P(v, PSTR("%s mm"), fmt_signed2(qqs_settings.layer_offset));                row(TR("第一層偏移", "First-layer offset"), v);
     sprintf_P(v, PSTR("%s"), f2(a, planner.settings.axis_steps_per_mm[E_AXIS]));       row(TR("E 步數", "E steps"), v);
+    {   // v3.4.5: stack never reached since boot + why the board last restarted
+      const char *why = qqs_reset_cause == 'W' ? TR("卡住重開", "Watchdog") : qqs_reset_cause == 'S' ? TR("軟體重開", "Software")
+                      : qqs_reset_cause == 'P' ? TR("開機", "Power on") : qqs_reset_cause == 'R' ? TR("重置鍵", "Reset key") : "?";
+      sprintf_P(v, TR("剩 %lu B   上次 %s", "%lu B free   Last: %s"), (unsigned long)qqs_stack_free(), why);   // drawn with F_S
+      row("RAM", v);
+    }
 
     Btn d; d.icon = &qqs_i18_refresh; d.label = TR("馬達驅動重測", "Motor Test"); d.enabled = !job_active();
     button(4, 184, 154, 52, d, go_drv_test);
@@ -988,10 +1060,13 @@ namespace qqs {
     canvas(x, y, w, h, C_TILE);
     frame(0, 0, w, h, heating ? C_ACCENT : C_BORDER);
     bitmap(6, 5, icon, heating ? C_ACCENT : C_MUTED, C_TILE);
-    text(28, 4, F_S, C_MUTED, C_TILE, label);
     char v[12]; sprintf_P(v, PSTR("%d°"), cur);
     char t[12];
     if (heating) sprintf_P(t, PSTR("→%d°"), target); else strcpy(t, TR("關", "Off"));
+    // v3.4.5: in the compact card (print screen) label and target share the top row; English
+    // "Hotend" ran into "→215°". Drop the label when they'd touch (the icon already says which).
+    if (!compact || 28 + width(F_S, label) + 4 <= w - 6 - width(F_S, t))
+      text(28, 4, F_S, C_MUTED, C_TILE, label);
     if (compact) {
       text_r(w - 6, 4, F_S, heating ? C_ACCENT : C_DIM, C_TILE, t);
       text(8, 22, F_M, vc, C_TILE, v);
@@ -1054,14 +1129,14 @@ namespace qqs {
   //       f=<fan %> v=<speed %> w=<flow %> z=<Z babystep, 0.01 mm> a=<1 animation off>
   //   QQSN <file name>   (only while a job runs; UTF-8 long name, see card.qqs_job_lfn)
   void wifi_status(void (*out)(const char *)) {
-    char b[100];
+    char b[112];
     const bool active = printingIsActive(), paused = printingIsPaused();
     const uint8_t st = stopping && (active || paused) ? 4 : paused ? 3 : active ? (wait_for_heatup ? 2 : 1) : 0;
     long rem = -1;
     #if ENABLED(SHOW_REMAINING_TIME)
       if (st) { const uint32_t r = ui.get_remaining_time(); if (r) rem = long(r); }
     #endif
-    snprintf_P(b, sizeof(b), PSTR("QQS s=%u p=%u e=%lu r=%ld t=%d/%d b=%d/%d f=%d v=%d w=%d z=%d a=%u\n"),
+    snprintf_P(b, sizeof(b), PSTR("QQS s=%u p=%u e=%lu r=%ld t=%d/%d b=%d/%d f=%d v=%d w=%d z=%d a=%u h=%u\n"),
       st, st ? ui.get_progress_percent() : 0, st ? (unsigned long)print_job_timer.duration() : 0UL, rem,
       int(thermalManager.degHotend(0) * 10), int(thermalManager.degTargetHotend(0)),
       #if HAS_HEATED_BED
@@ -1069,7 +1144,8 @@ namespace qqs {
       #else
         0, 0,
       #endif
-      get_fan(), feedrate_percentage, planner.flow_percentage[0], int(lroundf(bs_total * 100)), qqs_settings.anim_off ? 1 : 0);
+      get_fan(), feedrate_percentage, planner.flow_percentage[0], int(lroundf(bs_total * 100)), qqs_settings.anim_off ? 1 : 0,
+      qqs_wdiag.hs_req && !qqs_wdiag.hs_bad);   // v3.4.5: h=1 = uploads run at 4 Mbps (the board says so per upload)
     out(b);
     // The name is taken once, on the first poll of a job: card.longFilename / filename are CardReader's scratch
     // buffers and any later directory listing (M20 from a slicer, ...) overwrites them. The module polls every
@@ -1114,6 +1190,7 @@ namespace qqs {
     if (stopping || !card.isFileOpen()) return;
     if (printingIsPaused()) {
       if (thermalManager.degTargetHotend(0) < EXTRUDE_MINTEMP) { ui.set_status(TR("噴頭沒在加熱，先把溫度設回去", "Hotend is off, set the temp first")); redraw(); return; }
+      if (planner.has_blocks_queued()) { ui.set_status(TR("忙碌中，請稍候", "Busy, please wait")); redraw(); return; }   // v3.4.5: still loading
       if (run("M2001")) ui.set_status(TR("回到原位…", "Returning…"));
     }
     else                    { if (run("M2000")) ui.set_status(TR("停靠中…", "Parking…")); }
@@ -1133,6 +1210,7 @@ namespace qqs {
     if (!card.isFileOpen()) return 1;
     if ((a == 1) == printingIsPaused()) return 3;
     if (a == 2 && thermalManager.degTargetHotend(0) < EXTRUDE_MINTEMP) return 4;
+    if (a == 2 && planner.has_blocks_queued()) return 6;   // v3.4.5: a load / unload from the Filament page still running
     if (!run(a == 1 ? "M2000" : "M2001")) return 6;
     ui.set_status(a == 1 ? TR("停靠中…", "Parking…") : TR("回到原位…", "Returning…"));
     redraw();
@@ -1314,19 +1392,17 @@ namespace qqs {
       }
     #endif
 
-    // Pause / stop
+    // Pause / stop. v3.4.5: "Pause / Filament"; once paused: Resume | Filament | Stop
     constexpr int16_t by = 205, bh = TFT_HEIGHT - by - 2;
     const bool paused = printingIsPaused();
-    {
-      Btn b; b.label = paused ? TR("繼續", "Resume") : TR("暫停", "Pause");
-      b.enabled = !stopping && card.isFileOpen();
-      if (paused) { b.fg = C_OK; b.border = C_OK; }
-      button(4, by, 154, bh, b, act_pause);
+    if (paused) {
+      { Btn b; b.label = TR("繼續", "Resume"); b.enabled = !stopping && card.isFileOpen(); b.fg = C_OK; b.border = C_OK; button(4, by, 101, bh, b, act_pause); }
+      { Btn b; b.label = TR("換料", "Filament"); b.enabled = !stopping; button(109, by, 102, bh, b, act_filament); }
+      { Btn b; b.label = stopping ? TR("停止中…", "Stop…") : TR("停止", "Stop"); b.fg = C_STOP; b.border = C_STOP; b.enabled = !stopping; button(215, by, 101, bh, b, go_stop); }
     }
-    {
-      Btn b; b.label = stopping ? TR("停止中…", "Stop…") : TR("停止", "Stop");
-      b.fg = C_STOP; b.border = C_STOP; b.enabled = !stopping;
-      button(162, by, 154, bh, b, go_stop);
+    else {
+      { Btn b; b.label = TR("暫停／換料", "Pause / Filament"); b.enabled = !stopping && card.isFileOpen(); button(4, by, 154, bh, b, act_pause); }
+      { Btn b; b.label = stopping ? TR("停止中…", "Stop…") : TR("停止", "Stop"); b.fg = C_STOP; b.border = C_STOP; b.enabled = !stopping; button(162, by, 154, bh, b, go_stop); }
     }
   }
 
