@@ -176,7 +176,7 @@ namespace qqs {
     const char *why;
     switch (d.up_reason) {
       case 'O': why = TR("成功", "OK"); break;
-      case 'T': why = d.up_pk ? TR("中途沒資料了（逾時）", "Data stopped (timeout)") : TR("完全沒收到資料（逾時）", "No data at all (timeout)"); break;
+      case 'A': case 'T': why = d.up_pk ? TR("中途沒資料了（逾時）", "Data stopped (timeout)") : TR("完全沒收到資料（逾時）", "No data at all (timeout)"); break;
       case 'H': why = TR("封包開頭錯（速率／雜訊）", "Bad packet start (baud/noise)"); break;
       case 'S': why = TR("封包跳號（漏收）", "Packet skipped (lost)"); break;
       case 'W': why = TR("寫 SD 失敗", "SD write failed"); break;

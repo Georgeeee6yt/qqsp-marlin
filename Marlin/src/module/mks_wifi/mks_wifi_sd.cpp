@@ -118,6 +118,14 @@ uint8_t get_dos_filename(char *filename, char* dosfilename){
 
 
 
+// v3.4.6: a failed upload has to stop the module too. It cannot hear us at the transfer speed and went on sending
+// the whole file (the web page then said "saved"); restart it, as was done for a timeout only.
+static void esp_restart() {
+   WRITE(MKS_WIFI_IO_RST, LOW);
+   delay(200);
+   WRITE(MKS_WIFI_IO_RST, HIGH);
+}
+
 // QQS-Pro: the upload turns both heaters off; every way out (also the early ones) gives them back and
 // lets the module send again. Before v3.2.20 a failed mount / open left the heaters at 0 and IO4 high.
 static void upload_leave(const int16_t bed, const int16_t e0) {
@@ -197,6 +205,7 @@ void mks_wifi_start_file_upload(ESP_PROTOC_FRAME *packet){
       qqs_wdiag.up_reason = 'M';
       ERROR("Error SD mount");
       ui.set_status((const char *)"Error SD mount",true);
+      esp_restart();
       ui.update();
       mks_wifi_sd_deinit();
       upload_leave(save_bed, save_e0);
@@ -210,6 +219,7 @@ void mks_wifi_start_file_upload(ESP_PROTOC_FRAME *packet){
       qqs_wdiag.up_reason = 'F';
       ERROR("File open error %d",res);
       ui.set_status((const char *)"File open error",true);
+      esp_restart();
       ui.update();
       mks_wifi_sd_deinit();
       upload_leave(save_bed, save_e0);
@@ -231,6 +241,7 @@ void mks_wifi_start_file_upload(ESP_PROTOC_FRAME *packet){
    dma_timeout = DMA_TIMEOUT; //Тайм-аут, на случай если передача зависла.
    last_sector = 0;
    buffer_ready = 0;
+   dma_stopped = 0;     // v3.4.6: a 2 left by a failed upload made every later one fail on its first packet
    
 // delay(200);	
    mks_wifi_empty_uart();
@@ -278,7 +289,8 @@ void mks_wifi_start_file_upload(ESP_PROTOC_FRAME *packet){
          ++pk_count;
          if(*data_packet != ESP_PROTOC_HEAD){
             ERROR("Wrong packet head %0X at %0X", *data_packet, data_packet);
-            fail_reason = 'H';
+            // v3.4.6: "QQSX" = the module (QQS1.12_261223+) gave up: the browser went away. Not a line error.
+            fail_reason = memcmp(data_packet, "QQSX", 4) ? 'H' : 'A';
             break;
          }
 
@@ -379,12 +391,8 @@ void mks_wifi_start_file_upload(ESP_PROTOC_FRAME *packet){
 
    mks_wifi_hw_restore();   
    
-   if((dma_timeout == 0) || (dma_stopped == 2)) {
-      //Restart ESP8266
-      WRITE(MKS_WIFI_IO_RST, LOW);
-      delay(200);	
-      WRITE(MKS_WIFI_IO_RST, HIGH);
-   }
+   if((dma_timeout == 0) || (dma_stopped == 2) || fail_reason == 'H' || fail_reason == 'W')
+      esp_restart();
    
    //Выключить DMA
    mks_wifi_disable_dma();
@@ -424,7 +432,8 @@ void mks_wifi_start_file_upload(ESP_PROTOC_FRAME *packet){
          mks_end_transmit();
          #endif
          qqs_wdiag.up_reason = (fail_reason == 'T' && dma_timeout) ? 'Z' : fail_reason;
-         if (qqs_wdiag.up_hs) qqs_wdiag.hs_bad = 1;   // v3.4.5: back to 2 Mbps until the next power-up
+         // v3.4.5: back to 2 Mbps until the next power-up. v3.4.6: not when the sender stopped ('A', or a timeout after good packets)
+         if (qqs_wdiag.up_hs && fail_reason != 'A' && !(fail_reason == 'T' && pk_count)) qqs_wdiag.hs_bad = 1;
          {
            char m[52];
            sprintf(m, "Upload failed %c%s pk%lu %lu/%luKB", qqs_wdiag.up_reason, qqs_wdiag.up_hs ? " 4M" : "", (unsigned long)pk_count,
