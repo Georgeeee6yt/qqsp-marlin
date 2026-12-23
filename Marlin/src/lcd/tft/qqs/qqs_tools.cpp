@@ -86,11 +86,18 @@ namespace qqs {
 
   struct DParams { double H, adj[3], R, ang[3]; };   // ang: M665 X/Y/Z tower angle trim (deg)
 
+  // v3.4.7: the only double sin() / cos() in the firmware (4.9 KB of library). The towers stand at 210, 330 and 90 deg
+  // plus a small trim: constants for the three, a short series for the trim, put together with the angle sums.
+  // The constants are sin / cos of RADIANS(base) as before, with its float pi (idea: GPT), so that the answers stay the
+  // same to the last digit shown. Error against sin() / cos(): 1e-13 mm up to 10 deg. Test: qqs_tools/calsim/towers_test.sh
   static void towers(const DParams &p, double tx[3], double ty[3]) {
-    static const double base[3] = { 210, 330, 90 };
+    static const double c0[3] = { -0.8660253527878125, 0.8660254839219759, -4.371139000186241e-08 },
+                        s0[3] = { -0.5000000883287371, -0.49999986119768824, 0.999999999999999 };
     LOOP_ABC(i) {
-      const double a = RADIANS(base[i] + p.ang[i]);
-      tx[i] = p.R * cos(a); ty[i] = p.R * sin(a);
+      const double x = RADIANS(p.ang[i]), q = x * x;
+      const double s = x * (1 - q / 6 * (1 - q / 20 * (1 - q / 42 * (1 - q / 72 * (1 - q / 110))))),
+                   c = 1 - q / 2 * (1 - q / 12 * (1 - q / 30 * (1 - q / 56 * (1 - q / 90 * (1 - q / 132)))));
+      tx[i] = p.R * (c0[i] * c - s0[i] * s); ty[i] = p.R * (s0[i] * c + c0[i] * s);
     }
   }
 
