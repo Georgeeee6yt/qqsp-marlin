@@ -214,7 +214,8 @@ namespace qqs {
     text(10, 10, F_S, C_TEXT, C_BG, l1);
     if (l2) text(10, 30, F_S, C_TEXT, C_BG, l2);
   }
-  void go_dg_result() { dg_analyse(); ui.goto_screen(dg_result_screen); }
+  // v3.4.6 (GPT R2 F11): the paper step comes straight here; without a valid probe set it compared with zeros ("healthy")
+  void go_dg_result() { if (!dg_ready()) { go_dg(); return; } dg_analyse(); ui.goto_screen(dg_result_screen); }
 
   // ---- Main page ----
   static void dg_analyse_btn() { if (dg_ready()) go_dg_result(); }

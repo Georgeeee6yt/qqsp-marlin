@@ -225,7 +225,14 @@ Nozzle nozzle;
 
 #if ENABLED(NOZZLE_PARK_FEATURE)
 
+  #if ENABLED(QQS_UI)
+    bool qqs_park_exact = false;   // v3.4.6 (GPT R2 F08): M2000's park height is already checked against the towers
+  #endif
+
   float Nozzle::park_mode_0_height(const_float_t park_z) {
+    #if ENABLED(QQS_UI)
+      if (qqs_park_exact) return park_z;   // near the top the minimum raise below went past what the carriages can reach
+    #endif
     // Apply a minimum raise, if specified. Use park.z as a minimum height instead.
     return _MAX(park_z,                       // Minimum height over 0 based on input
       _MIN(Z_MAX_POS,                         // Maximum height is fixed

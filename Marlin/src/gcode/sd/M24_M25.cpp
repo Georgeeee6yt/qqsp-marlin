@@ -47,6 +47,10 @@
 
 #include "../../MarlinCore.h" // for startOrResumeJob
 
+#if ENABLED(QQS_UI)
+  void qqs_M2001();   // qqs_motion.cpp
+#endif
+
 /**
  * M24: Start or Resume SD Print
  */
@@ -64,7 +68,8 @@ void GcodeSuite::M24() {
 
   #if ENABLED(PARK_HEAD_ON_PAUSE)
     if (did_pause_print) {
-      resume_print(); // will call print_job_timer.start()
+      // v3.4.6 (GPT R2 F07): one way back for M24 and M2001: also puts back the E mode and feedrate saved for the pause
+      TERN(QQS_UI, qqs_M2001, resume_print)(); // will call print_job_timer.start()
       return;
     }
   #endif

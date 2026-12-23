@@ -79,6 +79,7 @@
 
 #if ENABLED(QQS_UI)
   #include "../lcd/tft/qqs/qqs_motion.h"
+  #include "../lcd/tft/qqs/qqs_settings.h"
 #endif
 
 #define DEBUG_OUT ENABLED(DEBUG_PAUSE_RESUME)
@@ -727,20 +728,30 @@ void resume_print(const_float_t slow_load_length/*=0*/, const_float_t fast_load_
  */
 bool qqs_pause_primed = false;
 
-void qqs_resume_unpark() {
-  if (!did_pause_print) return;
+bool qqs_resume_unpark() {
+  if (!did_pause_print) return false;
+
+  // v3.4.6 (GPT R2 F14): stay paused instead of printing on when the position is not known (it went on in the air at
+  // the park point) or the nozzle did not get hot (Stop pressed during the wait, or no target at all)
+  if (axes_should_home()) { ui.set_status(TR("請先歸零", "Home first")); return false; }
 
   HOTEND_LOOP() thermalManager.reset_hotend_idle_timer(e);
   if (thermalManager.degTargetHotend(active_extruder) && !thermalManager.hotEnoughToExtrude(active_extruder))
     thermalManager.wait_for_hotend(active_extruder, false);
-
-  if (!axes_should_home()) {
-    // XY first (at the park height), then Z — the same straight segment the park came along
-    destination.set(resume_position.x, resume_position.y, current_position.z, current_position.e);
-    prepare_internal_move_to_destination(NOZZLE_PARK_XY_FEEDRATE);
-    destination.z = resume_position.z;
-    prepare_internal_move_to_destination(NOZZLE_PARK_Z_FEEDRATE);
+  if (!thermalManager.hotEnoughToExtrude(active_extruder)) {
+    ui.set_status(TR("噴頭沒在加熱，先把溫度設回去", "Hotend is off, set the temp first"));
+    return false;
   }
+
+  // Homed while paused: the nozzle is at the top, where only the centre can be reached. Down first.
+  const float top = qqs::z_max_at(resume_position.x, resume_position.y);
+  if (current_position.z > top && top > resume_position.z) do_blocking_move_to_z(top, NOZZLE_PARK_Z_FEEDRATE);
+
+  // XY first (at the park height), then Z — the same straight segment the park came along
+  destination.set(resume_position.x, resume_position.y, current_position.z, current_position.e);
+  prepare_internal_move_to_destination(NOZZLE_PARK_XY_FEEDRATE);
+  destination.z = resume_position.z;
+  prepare_internal_move_to_destination(NOZZLE_PARK_Z_FEEDRATE);
 
   // Unretract what pause_print() retracted (not after a filament change: the nozzle was just purged)
   if (!qqs_pause_primed) unscaled_e_move(PAUSE_PARK_RETRACT_LENGTH, feedRate_t(PAUSE_PARK_RETRACT_FEEDRATE));
@@ -760,6 +771,7 @@ void qqs_resume_unpark() {
     thermalManager.set_fans_paused(false);
   #endif
   TERN_(HAS_FILAMENT_SENSOR, runout.reset());
+  return true;
 }
 #endif // QQS_UI
 

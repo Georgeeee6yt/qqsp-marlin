@@ -259,7 +259,7 @@ void qqs_M2003() {
     sync_plan_position();
     do_blocking_move_to_z(z, 5);
   }
-  if (save) settings.save();
+  if (save) { qqs_save_ok = settings.save(); qqs_save_seq++; }   // v3.4.6 (GPT R2 F10): with the result flags the wizard waits for
 }
 
 // ===========================================================================
@@ -370,9 +370,10 @@ namespace qqs {
   // radius, rods, endstop offsets, angle trims); any calibration in between changes it.
   float geo_sig() {
     const float h = delta_height - (cal_active ? qqs_settings.layer_offset : 0);
-    return h + delta_radius * 3 + delta_diagonal_rod * 7
-         + delta_endstop_adj.a * 11 + delta_endstop_adj.b * 13 + delta_endstop_adj.c * 17
-         + delta_tower_angle_trim.a * 19 + delta_tower_angle_trim.b * 23 + delta_tower_angle_trim.c * 29;
+    // v3.4.6 (GPT R2 F11): not whole numbers: H +0.30 with R -0.10 gave the same sum (1 : 3)
+    return h + delta_radius * 3.137f + delta_diagonal_rod * 7.219f
+         + delta_endstop_adj.a * 11.093f + delta_endstop_adj.b * 13.171f + delta_endstop_adj.c * 17.057f
+         + delta_tower_angle_trim.a * 19.211f + delta_tower_angle_trim.b * 23.119f + delta_tower_angle_trim.c * 29.173f;
   }
 }
 // M2006 W (v3.2.44): the manual mesh. Same grid as G29 on this delta; the cells the UI left NAN are extrapolated
@@ -720,6 +721,7 @@ void qqs_M2007() {
       do_blocking_move_to_xy(0, 0, 80);
       do_blocking_move_to_z(pj.trig_z, 5);
     }
+    else cal_frame(false);   // v3.4.6 (GPT R2 F09): only the paper step needs the frame (soft endstops are off in it)
     pj_end(ok);
     return;
   }

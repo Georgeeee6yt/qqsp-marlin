@@ -83,7 +83,7 @@ namespace qqs {
       const xyz_pos_t start = { from.x, from.y, z }, park = { r * c, r * s, z };
       if (segment_ok(start, park)) return park;
     }
-    // Nothing better: stay where we are (Marlin still lifts by NOZZLE_PARK_Z_RAISE_MIN if set)
+    // Nothing better: stay where we are
     return from;
   }
 
@@ -93,6 +93,7 @@ namespace qqs {
   // v3.4.5: the print's relative/absolute modes and feedrate as they were when it paused. The Filament page
   // (reachable while paused) sends M83 … M82 and G1 … F300; without this a relative-E print would come back
   // absolute, and a print whose next move has no F would crawl at 5 mm/s.
+  extern bool qqs_park_exact;     // nozzle.cpp
   static axis_bits_t pz_rel;
   static feedRate_t pz_feed;
   static bool pz_valid = false;   // GPT R1 F2: only an M2000 pause has them; M125 in a file pauses too
@@ -118,7 +119,9 @@ void qqs_M2000() {
     qqs_pause_primed = false;
     const xyz_pos_t park = qqs::park_point(current_position);
     ui.set_status(TR("停靠中…", "Parking…"));
+    qqs_park_exact = true;
     pause_print(-(PAUSE_PARK_RETRACT_LENGTH), park, false, 0);
+    qqs_park_exact = false;
     ui.set_status(TR("已暫停，按「繼續」接著印", "Paused, tap Resume to continue"));
   #endif
 }
@@ -160,7 +163,7 @@ void qqs_M2001() {
   #if ENABLED(ADVANCED_PAUSE_FEATURE)
     if (!did_pause_print) return;
     ui.set_status(TR("回到原位…", "Returning…"));
-    qqs_resume_unpark();
+    if (!qqs_resume_unpark()) return;   // v3.4.6 (GPT R2 F14): still paused, the reason is on the status line
     if (pz_valid) {                 // after the moves above (they use their own feedrates)
       gcode.axis_relative = pz_rel;
       feedrate_mm_s = pz_feed;

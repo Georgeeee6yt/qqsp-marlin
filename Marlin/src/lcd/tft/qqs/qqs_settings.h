@@ -37,6 +37,8 @@ extern bool qqs_drv_moving;    // the test move itself is allowed through
 
 // v3.2.29 i18n: every UI string is a pair, picked at draw time. Both live in flash (~14 KB of English).
 #define TR(zh, en) (qqs_settings.lang ? (en) : (zh))
+
+extern uint8_t qqs_save_seq; extern bool qqs_save_ok;   // each settings save from the UI / M500 / M2003 S: count, result of the last
 // Developer build: extra diagnostics and explanations (George's machine). 0 for the public release.
 #ifndef QQS_DEV
   #define QQS_DEV 1

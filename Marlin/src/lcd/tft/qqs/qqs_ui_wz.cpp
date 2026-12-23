@@ -42,6 +42,7 @@ namespace qqs {
     bool active = false, newu = false, path_a = true;
     uint8_t seq[S_COUNT], st[S_COUNT], n = 0, cur = 0;
     millis_t ret_ms = 0, exit_ms = 0;
+    bool pend = false; uint8_t save0 = 0;      // a save is on its way; qqs_save_seq before it
   } wz;
 
   static const char *step_name(const uint8_t s) {
@@ -101,23 +102,29 @@ namespace qqs {
   }
 
   static void wz_exit() {
-    wz.active = false; wz.ret_ms = 0;
+    wz.active = wz.pend = false; wz.ret_ms = 0;
     qqs_wz_notap = false;
     go_settings();
   }
 
   // ---- Called by the pages ----
   // A page finished its job and saved (or the endstop test ended): if it is the current step, mark it and come back.
-  void wz_event(const uint8_t step, const bool ok) {
-    if (!wz.active || wz.cur >= wz.n || wz.seq[wz.cur] != step) return;
+  // v3.4.6 (GPT R2 F10): "saved" was only queued at this point: the step is done once M500 says so (wz_poll)
+  static void wz_mark(const bool ok) {
     wz.st[wz.cur] = ok ? ST_DONE : ST_FAIL;
     if (ok) first_todo();
+  }
+  void wz_event(const uint8_t step, const bool ok) {
+    if (!wz.active || wz.cur >= wz.n || wz.seq[wz.cur] != step) return;
+    wz.pend = ok && step != S_REP;             // the endstop test saves nothing
+    wz.save0 = qqs_save_seq;
+    if (!wz.pend) wz_mark(ok);
     wz.ret_ms = millis() + 1500;               // let the page show its "saved" first
   }
   // Back from a page (to Settings / Calibrate / Checks) while the wizard runs: back to the list instead
   bool wz_back() {
     if (!wz.active) return false;
-    wz.ret_ms = 0;
+    if (!wz.pend) wz.ret_ms = 0;
     ui.goto_screen(wz_screen);
     return true;
   }
@@ -126,13 +133,14 @@ namespace qqs {
     if (!wz.active || !wz.ret_ms || PENDING(millis(), wz.ret_ms)) return;
     if (pj.running || wait_for_user || queue.has_commands_queued() || planner.has_blocks_queued()) return;
     wz.ret_ms = 0;
+    if (wz.pend) { wz.pend = false; wz_mark(qqs_save_seq != wz.save0 && qqs_save_ok); }
     ui.goto_screen(wz.cur >= wz.n ? wz_end_screen : wz_screen);
   }
 
   // ---- Start a step ----
   static float z0_z = 10;
   static void start_step() {
-    if (wz.cur >= wz.n) return;
+    if (wz.cur >= wz.n || wz.pend) return;
     wz.exit_ms = 0;
     switch (wz.seq[wz.cur]) {
       case S_REP:   go_endstop_rep(); break;

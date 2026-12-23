@@ -685,8 +685,9 @@ namespace qqs {
   // Lengths ignore the print's flow % and M200 volumetric mode; Load / Extrude leave the nozzle
   // primed, so resuming skips the pause's un-retract (qqs_pause_primed, pause.cpp).
   static int fil_mm(const int mm) {   // undo e_factor (flow % and, if the print set M200, volumetric mode)
-    const long v = lroundf(mm / _MAX(planner.e_factor[0], 0.05f));
-    return int(constrain(v, -(EXTRUDE_MAXLENGTH - 10), EXTRUDE_MAXLENGTH - 10));
+    // v3.4.6 (GPT R2 F12): no limit here: the planner's EXTRUDE_MAXLENGTH looks at the real mm (after e_factor), and a
+    // limit on this number cut a 710 mm load to 661 mm with M200 on
+    return int(lroundf(mm / _MAX(planner.e_factor[0], 0.05f)));
   }
   static void fil_primed(const bool p) { TERN_(ADVANCED_PAUSE_FEATURE, if (printingIsPaused()) qqs_pause_primed = p); UNUSED(p); }
   static void fil_pla()  { set_noz(200); redraw(); }

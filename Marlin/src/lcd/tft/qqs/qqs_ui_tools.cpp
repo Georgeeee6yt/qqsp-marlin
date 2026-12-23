@@ -93,11 +93,11 @@ namespace qqs {
   static void zo_p05() { zo_add(+0.05f); }
   static void zo_p10() { zo_add(+0.10f); }
   static void zo_center() {
-    if (run(all_axes_homed() ? "G1 Z5 F3000\nG1 X0 Y0 F4800\nG1 Z0 F300" : "G28\nG1 Z5 F3000\nG1 X0 Y0 F4800\nG1 Z0 F300"))
+    if (run(all_axes_homed() ? "G90\nG1 Z5 F3000\nG1 X0 Y0 F4800\nG1 Z0 F300" : "G28\nG90\nG1 Z5 F3000\nG1 X0 Y0 F4800\nG1 Z0 F300"))
       ui.set_status(TR("到中心 Z0：紙放噴嘴下試拉", "Center Z0: paper under nozzle"));
     redraw();
   }
-  static void zo_lift() { if (run("G1 Z10 F600")) ui.set_status(TR("抬到 Z10", "Lift to Z10")); redraw(); }
+  static void zo_lift() { if (run("G90\nG1 Z10 F600")) ui.set_status(TR("抬到 Z10", "Lift to Z10")); redraw(); }
   static void zo_save() {
     if (!inject_free()) { ui.set_status(TR("忙碌中，請稍候", "Busy, please wait")); redraw(); return; }
     zo_flush(true);
