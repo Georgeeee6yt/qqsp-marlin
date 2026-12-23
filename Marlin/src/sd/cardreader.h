@@ -110,7 +110,8 @@ public:
     static char qqs_job_lfn[QQS_JOB_LFN];           // long name of the file opened by openFileRead
     static uint8_t qqs_mounts;                       // v3.4.7: counts mount(): the working folder is the root again
     static bool qqs_open_dir(MediaFile &d, const char *path);    // path of 8.3 names from the root ("/A/B")
-    static bool qqs_cwd(char *path, const uint16_t cap);          // v3.4.7: the working folder as such a path ("" = root)
+    static bool qqs_cwd(char *path, const uint16_t cap);          // v3.4.7: the working folder as such a path ("" = root); false: not known for sure
+    static uint8_t qqs_depth() { return workDirDepth; }           // folders below the root
     static bool qqs_cd(const char *path);                         // v3.4.7: from the root into it; false: stopped on the way
     static bool qqs_next(MediaFile &d, dir_t &p, char *name, const uint16_t cap);   // next folder / *.G* file
     static void qqs_83(char *buf, const dir_t &p);   // its 8.3 name ("NAME.EXT")

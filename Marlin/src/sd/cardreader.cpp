@@ -262,7 +262,8 @@ bool CardReader::qqs_cwd(char *path, const uint16_t cap) {
     strcpy(path + n, dos);
     n += l;
   }
-  return true;
+  // GPT R5 F22: is the last remembered folder really the one worked in?
+  return workDirDepth ? workDirParents[workDirDepth - 1].firstCluster() == workDir.firstCluster() : bool(flag.workDirIsRoot);
 }
 
 bool CardReader::qqs_cd(const char *path) {
@@ -1224,6 +1225,9 @@ const char* CardReader::diveToFile(const bool update_cwd, MediaFile* &inDirPtr, 
 
 void CardReader::cd(const char * relpath) {
   MediaFile newDir, *parent = &getWorkDir();
+
+  // v3.4.7 (GPT R5 F22): an 11th folder was entered but not remembered: a path made from the folders was one short
+  if (TERN0(QQS_UI, workDirDepth >= MAX_DIR_DEPTH)) { SERIAL_ECHO_MSG(STR_SD_CANT_ENTER_SUBDIR, relpath); return; }
 
   if (newDir.open(parent, relpath, O_READ)) {
     workDir = newDir;

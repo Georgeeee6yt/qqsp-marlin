@@ -18,6 +18,9 @@ if 'fc_del_yes' in ui:
     open(O+'/has_del','w'); o+='static bool fb_stale() { return fb_mounts != card.qqs_mounts || !card.isMounted(); }\n'
     for f in ('static void fc_del() ','static void fc_del_no()','static void fc_del_yes()'): o+=func(ui,f)
 o+=func(ui,'static void fc_start()')
+try:   # GPT R5 F22: the real folder tracking of CardReader
+    c=func(cr,'bool CardReader::qqs_cwd(')+func(cr,'bool CardReader::qqs_cd(')+func(cr,'void CardReader::cd(')+func(cr,'int8_t CardReader::cdup()')+func(cr,'void CardReader::cdroot()'); open(O+'/cwd.inc','w').write(c)
+except ValueError: pass
 for f in ('static bool cal_settled()','static void cal_leave()','static void cal_again()'): o+=func(tl,f)
 o+=func(wz,'static void wz_mark(const bool ok)')+func(wz,'void wz_event(const uint8_t step, const bool ok)')+func(wz,'void wz_poll()')
 i=pr.index('  static void au_save()'); o+=func(pr[i:],'static void au_save()')

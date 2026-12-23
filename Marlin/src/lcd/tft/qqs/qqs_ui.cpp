@@ -411,8 +411,9 @@ namespace qqs {
       fb_fit(n, F_M, 180);
       if (d < COUNT(fb_dirname)) { strncpy(fb_dirname[d], n, sizeof(fb_dirname[0]) - 1); fb_dirname[d][sizeof(fb_dirname[0]) - 1] = '\0'; }
       card.cd(card.filename);
+      if (card.qqs_depth() != d + 1) { ERR_BUZZ(); redraw(); return; }   // not entered (GPT R5 F22)
       fb_dirty = true;
-      fb_depth++;
+      fb_depth = d + 1;
       fb_page = 0;
       redraw();
     }
@@ -504,20 +505,25 @@ namespace qqs {
     #ifdef MKS_WIFI
       char path[MAXPATHNAMELENGTH + 1];
       const bool ok = card.qqs_cwd(path, sizeof(path) - 14);
-      const uint8_t n = strlen(path), depth = fb_depth;
+      const uint8_t n = strlen(path);
       uint8_t r = 5;
-      if (ok) { path[n] = '/'; strcpy(path + n + 1, fb_dos); r = qqs_file_delete(path); path[n] = '\0'; }
-      if (ok && card.qqs_cd(path)) fb_depth = depth;   // it re-mounted the card: back into the folder
-      else { fb_depth = fb_page = 0; if (card.isMounted()) card.cdroot(); }
-      fb_mounts = card.qqs_mounts;
+      if (ok) { path[n] = '/'; strcpy(path + n + 1, fb_dos); r = qqs_file_delete(path, nullptr); path[n] = '\0'; }
+      // It re-mounted the card: back into the folder. Only when that worked do fb_dos and the list still mean the same
+      // files (GPT R5 F20: they were used in the root after a failed way back). Else fb_mounts stays old = stale.
+      const bool back = ok && card.qqs_cd(path);
+      if (back) fb_mounts = card.qqs_mounts;
+      else { fb_mounts = card.qqs_mounts - 1; if (card.isMounted()) card.cdroot(); }
       fb_dirty = true;
       DONE_BUZZ(!r);
-      if (r && r != 3 && ok) { fc_note = TR("刪除失敗", "Delete failed"); redraw(); return; }
+      if (r) ui.set_status(TR("刪除失敗", "Delete failed"));
+      if (back && r && r != 3) { fc_note = r == 8 ? TR("這個名稱請在電腦上刪除", "This name: delete it on a PC") : TR("刪除失敗", "Delete failed"); redraw(); return; }
     #endif
     ui.goto_screen(files_screen);
   }
   static void fc_start() {
     if (fb_stale()) { ui.goto_screen(files_screen); return; }   // v3.4.7 (GPT R4 F15): pick it again
+    if (job_active()) { ui.return_to_status(); return; }
+    if (busy_refuse()) { fc_note = TR("忙碌中，請稍候", "Busy, please wait"); return; }   // it would replace commands still waiting
     card.openAndPrintFile(fb_dos);
     ui.return_to_status();
     ui.reset_status();

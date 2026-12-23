@@ -453,8 +453,10 @@ void mks_wifi_parse_packet(ESP_PROTOC_FRAME *packet){
 						qqs_wdiag.last_in_i = (qqs_wdiag.last_in_i + 1) % 3;
 						qqs_diag_copy(qqs_wdiag.last_in[qqs_wdiag.last_in_i], too_long ? "(too long, dropped)" : gcode_cmd);
 						// QQS-Pro: the web page's queries are answered here (also while the queue is stuck in a heat wait)
-						if(too_long || cmd_index >= MAX_CMD_SIZE) {}
+						// (v3.4.7, GPT R5 F26: up to the 127 of this buffer, they never go into the queue)
+						if(too_long) {}
 						else if(qqs_wifi_direct(gcode_cmd)) {}
+						else if(cmd_index >= MAX_CMD_SIZE) {}
 						else if(qqs_wifi_idle_ctx && GCodeQueue::ring_buffer.full()) {}   // dropped: the module repeats its queries
 						else GCodeQueue::ring_buffer.enqueue((const char *)gcode_cmd, false, MKS_WIFI_SERIAL_NUM);
 						too_long = false;

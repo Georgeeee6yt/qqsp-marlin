@@ -6,7 +6,8 @@
  *   M2012          status ("QQS s=…", "QQSN <name>"), see qqs::wifi_status()
  *   M2013 H<hex>   list a folder (hex of its 8.3 path, "" = root):
  *                    "QQSF <d|f> <size> <hex 8.3 name> <name in UTF-8>" per entry, oldest first (v3.4.5),
- *                    then "QQSE <count> <code>"  0 ok, 1 cut at LIST_MAX, 3 no such folder, 4 no card, 5 bad argument
+ *                    then "QQSE <count> <code>"  0 ok, 1 cut at LIST_MAX, 3 no such folder, 4 no card, 5 bad argument,
+ *                    6 the card was mounted again meanwhile: ask again (v3.4.7)
  *                  The lines go out a few at a time from idle() (the link is 115200 baud: ~10 KB/s).
  *   M2014 H<hex>   start printing a file (hex of its 8.3 path from the root):
  *                    "QQSP <code>"  (only *.G* files; others = 3)  0 started, 1 a job is open, 2 printer busy (moving / not on the home or
@@ -17,9 +18,11 @@
  *   M2016 T<secs>  the time from the module's NTP sync (v3.2.24), Unix seconds already in local time (UTC+8);
  *                  no answer. Files created or written on the card get this time (FatFs get_fattime) instead of
  *                  the fixed 2018-02-12 the FB4S driver used; before the first M2016 after power-up they still do.
- *   M2017 H<hex>   delete a G-code file (v3.4.7; hex of its 8.3 path from the root):
- *                    "QQSD <code>"  0 deleted, 1 a job is open, 2 printer busy (as M2014), 3 no such file, 4 no card,
- *                    5 bad argument, 6 the card would not delete it
+ *   M2017 H<hex> I<id>  delete a G-code file (v3.4.7; hex of its 8.3 path from the root). id = 8 hex digits, FNV-1a of
+ *                  the name as M2013 lists it + the size (4 bytes, low first): the file the person picked. An 8.3 name
+ *                  alone can belong to another file by now.
+ *                    "QQSD <code> <id>"  0 deleted, 1 a job is open, 2 printer busy (as M2014), 3 no such file, 4 no card,
+ *                    5 bad argument, 6 the card would not delete it, 7 it is another file now, 8 a name FatFs cannot use
  *
  * While an SD print waits for its temperatures (M109 / M190) Marlin runs only idle(), so nothing reads the
  * module: qqs_wifi_task() reads it then, answers the module's status queries directly and queues the rest.
@@ -37,6 +40,12 @@
 #include "mks_wifi_gcodes.h"
 #include "mks_wifi_sd.h"
 #include "../../libs/fatfs/ff.h"
+#include "../../libs/fatfs/fatfs_shared.h"
+#ifdef STM32F1
+  #include "mks_wifi_hal_f1.h"   // wd_reset()
+#else
+  #include "mks_wifi_hal_f4.h"
+#endif
 #include "qqs_espflash.h"
 #include "qqs_wifi_web.h"
 #include "../../lcd/tft/qqs/qqs_wifi_diag.h"
@@ -70,7 +79,7 @@ static bool unhex(const char *a, char *o, const size_t cap) {
 #define LIST_MAX 150
 #define NAME_MAX 300
 
-static struct { bool on; uint16_t n, kept, total; MediaFile dir; } L;
+static struct { bool on; uint8_t mounts; uint16_t n, kept, total; MediaFile dir; } L;
 // v3.4.5: sent oldest first by modified time (the page lists files in reverse = newest first, like the
 // printer). Gathered in list_start; L_pos = the entry's place in the folder (32-byte slots).
 static uint16_t L_pos[LIST_MAX];
@@ -102,6 +111,7 @@ static void list_start(const char *arg) {
     L_key[j] = key; L_pos[j] = at / 32;
   }
   L.n = 0;
+  L.mounts = card.qqs_mounts;
   L.on = true;
 }
 
@@ -109,6 +119,8 @@ static void list_pump() {
   for (uint8_t k = 0; L.on && k < 4; k++) {
     if (MYSERIAL2.availableForWrite() < 160) return;   // let the UART drain; never block the main loop
     if (!card.isMounted()) { L.on = false; out("QQSE 0 4\n"); return; }
+    // GPT R5 F27: an upload or a delete took the card: L_pos may point at other entries now
+    if (L.mounts != card.qqs_mounts) { L.on = false; out("QQSE 0 6\n"); return; }
     dir_t p;
     char name[NAME_MAX];
     const bool more = L.n < L.kept && L.dir.seekSet(uint32_t(L_pos[L.n]) * 32)
@@ -179,50 +191,84 @@ static void print_start(const char *arg) {
 
 // Through FatFs, as the uploads: it also removes the long name's entries and keeps the card's free-space count,
 // Marlin's own M30 does neither. The caller makes sure that no job is open.
-uint8_t qqs_file_delete(const char *path) {
-  const char * const slash = strrchr(path, '/');
-  const size_t n = slash ? slash - path : 0;   // length of the folder part
-  char full[400];                              // "0:" + folder + "/" + name
-  if (!slash || !slash[1] || strlen(slash + 1) > 12 || n > 150) return 5;
+// The path is followed entry by entry in Marlin's own view of the card. Each part goes to FatFs as its plain 8.3 name, or,
+// when that has bytes outside ASCII (a Chinese Windows writes Big5), as its long name: FatFs reads the path as UTF-8, the
+// same bytes could be another folder there (GPT R5 F21). In doubt nothing is deleted.
+uint8_t qqs_file_delete(const char *path, const uint32_t * const id) {
+  char full[460];                              // "0:" + "/" + name ...
+  uint16_t k = 2;
+  if (path[0] != '/') return 5;
   if (!card.isMounted()) card.mount();
   if (!card.isMounted()) return 4;
   strcpy(full, "0:");
-  memcpy(full + 2, path, n); full[n + 2] = '\0';
-  char * const name = full + n + 3;
+  dir_t p;
   {
     MediaFile dir;
-    dir_t p;
-    char dos[13];
-    if (!CardReader::qqs_open_dir(dir, full + 2)) return 3;
-    full[n + 2] = '/';
-    do {                                       // folders and G-code files only, like the lists
-      if (!CardReader::qqs_next(dir, p, name, sizeof(full) - (n + 3))) return 3;
-      CardReader::qqs_83(dos, p);
-    } while (DIR_IS_SUBDIR(&p) || strcasecmp(dos, slash + 1));
-    bool ascii = true;
-    for (const char *c = dos; *c; c++) if (uint8_t(*c) > 0x7E) ascii = false;
-    // A PC with a Chinese Windows writes 8.3 names in its own code page, FatFs cannot find those: the long name then
-    if (ascii) strcpy(name, dos);
-    else if (strlen(name) >= 3 && !strcmp_P(name + strlen(name) - 3, PSTR("…"))) return 6;   // cut: not its whole name
+    if (!CardReader::qqs_open_dir(dir, "")) return 4;
+    for (bool last = false; !last;) {
+      char seg[13], dos[13];
+      uint8_t n = 0;
+      for (path++; *path && *path != '/'; path++) { if (n >= 12) return 5; seg[n++] = *path; }
+      seg[n] = '\0';
+      if (!n) return 5;
+      last = !*path;
+      if (k + 1 + NAME_MAX > sizeof(full)) return 8;
+      full[k++] = '/';
+      char * const name = full + k;
+      do {                                     // folders and G-code files only, like the lists. Exact: not strcasecmp,
+        if (!CardReader::qqs_next(dir, p, name, NAME_MAX)) return 3;   // the second byte of Big5 can be a letter
+        CardReader::qqs_83(dos, p);
+      } while (last == !!DIR_IS_SUBDIR(&p) || strcmp(dos, seg));
+      if (last && id) {
+        uint32_t h = 0x811C9DC5UL;
+        for (const char *c = name; *c; c++) h = (h ^ uint8_t(*c)) * 0x01000193UL;
+        for (uint8_t i = 0; i < 4; i++) h = (h ^ uint8_t(p.fileSize >> (8 * i))) * 0x01000193UL;
+        if (h != *id) return 7;
+      }
+      if (!last) {                             // by its place in the folder
+        MediaFile sub;
+        if (!sub.open(&dir, uint16_t(dir.curPosition() / 32 - 1), O_READ) || !sub.isDir()) return 3;
+        dir = sub;
+        dir.rewind();
+      }
+      bool ascii = true;
+      for (const char *c = dos; *c; c++) if (uint8_t(*c) > 0x7E) ascii = false;
+      if (ascii) strcpy(name, dos);
+      else {                                   // '?' = it has no long name, "…" = cut, not the whole name
+        const size_t l = strlen(name);
+        if (strchr(name, '?') || (l >= 3 && !strcmp_P(name + l - 3, PSTR("…")))) return 8;
+      }
+      k += strlen(name);
+    }
   }
-  TERN_(USE_WATCHDOG, hal.watchdog_refresh());
-  const bool ok = !mks_wifi_sd_init() && f_unlink(full) == FR_OK;
-  TERN_(USE_WATCHDOG, hal.watchdog_refresh());
+  wd_reset();
+  uint8_t r = 6;
+  if (!mks_wifi_sd_init()) {
+    // FatFs has to see the very same file there
+    FILINFO * const f = (FILINFO *)&fno;
+    if (f_stat(full, f) == FR_OK) {
+      if ((f->fattrib & AM_DIR) || f->fsize != p.fileSize || f->fdate != p.lastWriteDate || f->ftime != p.lastWriteTime) r = 8;
+      else if (f_unlink(full) == FR_OK) r = 0;
+    }
+  }
+  wd_reset();
   mks_wifi_sd_deinit();                        // mounts the card again
   if (!card.isMounted()) card.mount();
-  return ok ? 0 : 6;
+  return r;
 }
 
 static void file_delete(const char *arg) {
   char path[80];
   uint8_t r;
-  if (!unhex(arg, path, sizeof(path)) || path[0] != '/') r = 5;
+  const char * const i = strchr(arg, 'I');
+  const uint32_t id = i ? strtoul(i + 1, nullptr, 16) : 0;
+  if (!i || !unhex(arg, path, sizeof(path)) || path[0] != '/') r = 5;
   else if (printJobOngoing() || printingIsPaused() || card.isFileOpen()) r = 1;
   // home screen or file screens only (they notice the re-mount), nothing running or about to (a print just asked for)
   else if (qqs_wifi_idle_ctx || L.on || planner.has_blocks_queued() || queue.has_commands_queued() || !qqs::wifi_can_start()) r = 2;
-  else r = qqs_file_delete(path);
-  char b[12];
-  sprintf_P(b, PSTR("QQSD %u\n"), r);
+  else r = qqs_file_delete(path, &id);
+  char b[24];
+  sprintf_P(b, PSTR("QQSD %u %08lX\n"), r, (unsigned long)id);
   out(b);
 }
 

@@ -19,7 +19,7 @@ def func(s,sig):
 s=open('../../Marlin/src/sd/cardreader.cpp',encoding='utf-8').read().replace('\r','')
 a=s.index('static uint8_t qqs_sfn_sum'); open(o+'/next.inc','w').write(s[a:s.index('// Long name of dos',a)])
 w=open('../../Marlin/src/module/mks_wifi/qqs_wifi_web.cpp',encoding='utf-8').read().replace('\r','')
-open(o+'/del.inc','w').write(func(w,'uint8_t qqs_file_delete(const char *path)'))
+open(o+'/del.inc','w').write(func(w,'uint8_t qqs_file_delete(const char *path, const uint32_t * const id)'))
 P
 g++ -std=gnu++17 -O1 -g -w -fpermissive -DMKS_WIFI -I"$O" -c "$O/ff.cpp" -o "$O/ff.o"
 g++ -std=gnu++17 -O1 -g -w -fpermissive -DMKS_WIFI -fsanitize=address,undefined -fno-sanitize=alignment -I"$O" -o "$O/t" test.cpp "$O/ff.o" "$O/ffunicode.cpp" "$O/ffsystem.cpp"

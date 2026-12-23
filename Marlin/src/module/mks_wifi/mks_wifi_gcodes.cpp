@@ -2,6 +2,9 @@
 #ifdef MKS_WIFI
 #include "../../module/printcounter.h"
 #include "../../libs/duration_t.h"
+#include "../planner.h"
+
+namespace qqs { extern bool cal_active; }
 
 const uint8_t pak[5]={0xA5,0x07,0x00,0x00,0xFC};
 const char m997_idle[]="M997 IDLE\n";
@@ -113,7 +116,7 @@ void mks_m27(void){
 void mks_m30(char *filename){
 
   // v3.4.7: it takes the card away from Marlin, a print running or paused would end
-  if (printJobOngoing() || printingIsPaused() || card.isFileOpen()) { SERIAL_ECHOLNPGM("M30: not while printing"); return; }
+  if (printJobOngoing() || printingIsPaused() || card.isFileOpen() || planner.has_blocks_queued() || qqs::cal_active) { SERIAL_ECHOLNPGM("M30: busy"); return; }
   
   if( (filename[0] == '1') && (filename[1]==':') ){ //Full path form Cura "1:/filename"
     filename[0]='0';
