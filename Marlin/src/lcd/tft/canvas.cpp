@@ -160,11 +160,41 @@ void CANVAS::AddQText(int16_t x, int16_t y, const void *font, uint16_t *colors, 
   }
 }
 
-// QQS-Pro UI: 1 or 2 bpp bitmap from flash.
+// QQS-Pro UI: 1, 2 or 4 bpp bitmap from flash.
 void CANVAS::AddQBitmap(int16_t x, int16_t y, const void *bitmap, uint16_t *colors) {
   const qqs_bitmap_t *b = (const qqs_bitmap_t *)bitmap;
   if (endLine < y || startLine > y + b->h) return;
-  AddImage(x, y, b->w, b->h, b->bpp == 1 ? GREYSCALE1 : b->bpp == 2 ? GREYSCALE2 : GREYSCALE4, (uint8_t *)b->data, colors);
+  const uint8_t bpp = b->bpp & 0x0F;
+  const colorMode_t mode = bpp == 1 ? GREYSCALE1 : bpp == 2 ? GREYSCALE2 : GREYSCALE4;
+  const uint8_t *d = b->data;
+  if (!(b->bpp & 0x80)) return AddImage(x, y, b->w, b->h, mode, (uint8_t *)d, colors);
+
+  // v3.4.7: row-packed (format: qqs_tools/pack_art.py). Straight from flash into this strip of the canvas, no buffer.
+  const uint8_t plain = (b->w * bpp + 7) / 8, runs = 7 - bpp;
+  for (int16_t line = y; line < y + b->h && line < int16_t(endLine); line++) {
+    const uint8_t n = *d++, *s = d;
+    d += n;
+    if (line < int16_t(startLine)) continue;
+    if (n == plain) { AddImage(x, line, b->w, 1, mode, (uint8_t *)s, colors); continue; }
+    for (int16_t px = x; s < d;) {
+      const uint8_t t = *s++;
+      int16_t k;
+      if (t & 0x80) {
+        k = (t & 0x7F) + 1;
+        AddImage(px, line, k, 1, mode, (uint8_t *)s, colors);
+        s += (k * bpp + 7) / 8;
+      }
+      else {
+        k = (t & (_BV(runs) - 1)) + 1;
+        const uint8_t v = t >> runs;
+        if (v) {
+          uint16_t *row = buffer + (line - startLine) * width;
+          for (int16_t i = _MAX(px, 0); i < _MIN(px + k, int16_t(width)); i++) row[i] = colors[v - 1];
+        }
+      }
+      px += k;
+    }
+  }
 }
 
 void CANVAS::AddRectangle(uint16_t x, uint16_t y, uint16_t rectangleWidth, uint16_t rectangleHeight, uint16_t color) {

@@ -24,6 +24,7 @@ typedef struct {
 } qqs_font_t;
 
 // Fixed-size icon / picture. bpp is 1, 2 or 4, same packing as glyphs (MSB first, rows padded).
+// 0x80 | 2 or 4 (v3.4.7): each row packed on its own, see qqs_tools/pack_art.py.
 typedef struct {
   uint8_t w, h, bpp;
   const uint8_t *data;

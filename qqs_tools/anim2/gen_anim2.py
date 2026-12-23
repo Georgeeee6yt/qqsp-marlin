@@ -115,6 +115,7 @@ def main():
         C.append('')
     open(os.path.join(OUT, 'qqs_anim2_data.h'), 'w').write('\n'.join(H) + '\n')
     open(os.path.join(OUT, 'qqs_anim2_data.cpp'), 'w').write('\n'.join(C) + '\n')
+    import subprocess, sys; subprocess.check_call([sys.executable, os.path.join(HERE, '..', 'pack_art.py')])   # v3.4.7
     # preview: base + every slot state, x2
     OR = np.array([0xFF, 0x8C, 0x28]); BG = np.array([0x1A, 0x1A, 0x1A])
     def rgb(lv): f = lv[..., None] / 3.0; return (OR * f + BG * (1 - f)).astype(np.uint8)

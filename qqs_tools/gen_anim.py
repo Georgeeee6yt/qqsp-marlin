@@ -293,3 +293,4 @@ print('anim data %d bytes; arm box %dx%d @(%d,%d); flower box %dx%d @(%d,%d); ba
       % (total, AX1 - AX0, AY1 - AY0, AX0, AY0, fw2, fh2, FX0, FY0, BX0, BY0, L))
 print('arm/flower overlap:', AX1 > FX0 and AX0 < FX1 and AY1 > FY0 and AY0 < FY1)
 print(defs, steam_amp, steam_period)
+import subprocess, sys; subprocess.check_call([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'pack_art.py')])   # v3.4.7

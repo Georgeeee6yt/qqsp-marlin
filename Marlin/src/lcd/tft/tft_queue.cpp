@@ -361,7 +361,7 @@ void TFT_Queue::add_qtext(int16_t x, int16_t y, const void *font, uint16_t color
 
 // QQS-Pro UI: 1 or 2 bpp bitmap from flash.
 void TFT_Queue::add_qbitmap(int16_t x, int16_t y, const void *bitmap, uint16_t color, uint16_t bg) {
-  const uint8_t bpp = ((const qqs_bitmap_t *)bitmap)->bpp;
+  const uint8_t bpp = ((const qqs_bitmap_t *)bitmap)->bpp & 0x0F;   // 0x80: row-packed (v3.4.7)
   const uint8_t ncolors = (1 << bpp) - 1;   // 1, 3 or 15
   handle_queue_overflow(sizeof(parametersCanvasQBitmap_t) + ncolors * sizeof(uint16_t));
   parametersCanvas_t *task_parameters = (parametersCanvas_t *)(((uint8_t *)last_task) + sizeof(queueTask_t));
