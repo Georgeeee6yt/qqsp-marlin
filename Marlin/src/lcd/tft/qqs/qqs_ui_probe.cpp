@@ -762,7 +762,13 @@ namespace qqs {
 
   static void au_undo() { if (run("M2007 U")) { ui.set_status(TR("已讀回存檔的值", "Saved values reloaded")); go_probe(); } }
   // v3.2.45: the save is confirmed on the mesh page's Save button (… then 已存), plus a note: no status line there
-  static void au_save() { save_queued(); wz_event(S_AUTO, true); mesh_note(TR("校準和網格一起存檔，結果看「存檔」鍵", "Saving cal + mesh: see the Save key")); go_mesh(); }
+  // v3.4.7 (GPT R4 F16): the calibration without a mesh can be saved, but the wizard's step is then not done
+  static void au_save() {
+    save_queued();
+    wz_event(S_AUTO, pj.mesh_ok);
+    mesh_note(pj.mesh_ok ? TR("校準和網格一起存檔，結果看「存檔」鍵", "Saving cal + mesh: see the Save key") : TR("只存校準，沒有網格。結果看「存檔」鍵", "Saving cal only, no mesh: see the Save key"));
+    go_mesh();
+  }
 
   static void au_result_screen() {
     static millis_t next_ms = 0;
@@ -805,7 +811,8 @@ namespace qqs {
       text_c(0, 86, TFT_WIDTH, F_M, C_OK, C_BG, v);
     }
     else text_c(0, 86, TFT_WIDTH, F_M, C_WARN, C_BG, TR("網格沒有建立完成", "Mesh not completed"));
-    text_c(0, 118, TFT_WIDTH, F_S, C_DIM, C_BG, TR("存檔＝校準和網格一起存。還原＝讀回之前存的。", "Save = cal + mesh. Restore = reload saved."));
+    text_c(0, 118, TFT_WIDTH, F_S, C_DIM, C_BG, pj.mesh_ok ? TR("存檔＝校準和網格一起存。還原＝讀回之前存的。", "Save = cal + mesh. Restore = reload saved.")
+                                                         : TR("存檔＝只存校準，沒有網格。還原＝讀回之前存的。", "Save = cal only, no mesh. Restore = reload saved."));   // drawn with F_S
     Btn u; u.icon = &qqs_i18_restore; u.label = TR("還原", "Restore"); button(4, 180, 101, 56, u, au_undo);
     Btn g; g.icon = &qqs_i18_grid_dots; g.label = TR("看網格", "View Mesh"); g.enabled = pj.mesh_ok; button(110, 180, 101, 56, g, go_mesh);
     Btn s; s.icon = &qqs_i18_device_floppy; s.label = TR("存檔", "Save"); s.fg = C_ACCENT; s.border = C_ACCENT; button(216, 180, 100, 56, s, au_save);
