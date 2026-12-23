@@ -65,6 +65,9 @@ public:
     #if HAS_MULTI_SERIAL
       serial_index_t port;          //!< Serial port the command was received on
     #endif
+    #if ENABLED(QQS_UI)
+      bool from_sd;                 //!< Read from the file being printed (qqs_unread_sd)
+    #endif
   };
 
   /**
@@ -112,6 +115,15 @@ public:
    * Clear the Marlin command queue
    */
   static void clear() { ring_buffer.clear(); }
+
+  #if BOTH(QQS_UI, POWER_LOSS_RECOVERY)
+    /**
+     * v3.4.7: M2000 returns once parked (M125 waits there), so the lines already read from the file would
+     * run at the park point. Take them out of the queue and put the file back to the first of them.
+     */
+    static void qqs_unread_sd();
+    static bool qqs_ring_cmd;       //!< The running command is the one at index_r (not an injected one)
+  #endif
 
   /**
    * Next Injected Command (PROGMEM) pointer. (nullptr == empty)

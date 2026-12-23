@@ -155,7 +155,7 @@ void PrintJobRecovery::load() {
  */
 void PrintJobRecovery::prepare() {
   card.getAbsFilenameInCWD(info.sd_filename);  // SD filename
-  cmd_sdpos = 0;
+  cmd_sdpos = TERN(QQS_UI, card.getIndex(), 0);   // v3.4.7: M24 S (power-loss resume) starts in the middle; M24 again while printing
 }
 
 /**

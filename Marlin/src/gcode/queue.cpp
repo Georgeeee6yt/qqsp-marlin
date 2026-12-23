@@ -121,6 +121,7 @@ bool GCodeQueue::RingBuffer::enqueue(const char *cmd, bool skip_ok/*=true*/
 ) {
   if (*cmd == ';' || length >= BUFSIZE) return false;
   strcpy(commands[index_w].buffer, cmd);
+  TERN_(QQS_UI, commands[index_w].from_sd = false);
   commit_command(skip_ok OPTARG(HAS_MULTI_SERIAL, serial_ind));
   return true;
 }
@@ -590,7 +591,7 @@ void GCodeQueue::get_serial_commands() {
       if (is_eol || card_eof) {
 
         // Reset stream state, terminate the buffer, and commit a non-empty command
-        if (!is_eol && sd_count) ++sd_count;          // End of file with no newline
+        if (!is_eol && n >= 0) process_stream_char(sd_char, sd_input_state, command.buffer, sd_count);   // v3.4.7: end of file with no newline (its last character came out as what was left in the buffer)
         if (!process_line_done(sd_input_state, command.buffer, sd_count)) {
 
           // M808 L saves the sdpos of the next line. M808 loops to a new sdpos.
@@ -604,6 +605,7 @@ void GCodeQueue::get_serial_commands() {
           #endif
 
           // Put the new command into the buffer (no "ok" sent)
+          TERN_(QQS_UI, command.from_sd = true);
           ring_buffer.commit_command(true);
 
           // Prime Power-Loss Recovery for the NEXT commit_command
@@ -669,6 +671,10 @@ void GCodeQueue::advance() {
     }
   #endif
 
+  #if BOTH(QQS_UI, POWER_LOSS_RECOVERY)
+    qqs_ring_cmd = true;
+  #endif
+
   #if ENABLED(SDSUPPORT)
 
     if (card.flag.saving) {
@@ -707,9 +713,39 @@ void GCodeQueue::advance() {
 
   #endif // SDSUPPORT
 
+  #if BOTH(QQS_UI, POWER_LOSS_RECOVERY)
+    qqs_ring_cmd = false;
+  #endif
+
   // The queue may be reset by a command handler or by code invoked by idle() within a handler
   ring_buffer.advance_pos(ring_buffer.index_r, -1);
 }
+
+#if BOTH(QQS_UI, POWER_LOSS_RECOVERY)
+  bool GCodeQueue::qqs_ring_cmd = false;
+
+  // Commands from the serial ports (the web page's status poll) stay, in order; so does M2000 itself when it is in the queue.
+  void GCodeQueue::qqs_unread_sd() {
+    RingBuffer &q = ring_buffer;
+    uint8_t r = q.index_r, w = r, keep = 0;
+    bool found = false;
+    uint32_t pos = 0;
+    for (uint8_t k = 0; k < q.length; k++) {
+      if (q.commands[r].from_sd && !(k == 0 && qqs_ring_cmd)) {
+        if (!found) { found = true; pos = recovery.sdpos[r]; }
+      }
+      else {
+        if (found) { q.commands[w] = q.commands[r]; recovery.sdpos[w] = pos; }
+        if (++w >= BUFSIZE) w = 0;
+        keep++;
+      }
+      if (++r >= BUFSIZE) r = 0;
+    }
+    q.index_w = w;
+    q.length = keep;
+    if (found) { card.setIndex(pos); recovery.cmd_sdpos = pos; }
+  }
+#endif
 
 #if ENABLED(BUFFER_MONITORING)
 

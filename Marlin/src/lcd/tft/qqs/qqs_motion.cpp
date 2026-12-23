@@ -11,6 +11,9 @@
 #include "../../../module/delta.h"
 #include "../../../module/planner.h"
 #include "../../../gcode/gcode.h"
+#include "../../../gcode/queue.h"
+#include "../../../sd/cardreader.h"
+#include "../../../feature/powerloss.h"
 #include "../../marlinui.h"
 #include "../tft.h"
 #include "qqs_ui.h"
@@ -130,6 +133,8 @@ namespace qqs {
 void qqs_M2000() {
   #if ENABLED(ADVANCED_PAUSE_FEATURE)
     if (did_pause_print) return;
+    if (!IS_SD_PRINTING()) { ui.set_status(TR("沒有在列印", "Not printing")); return; }   // or the file was just read to its end
+    TERN_(POWER_LOSS_RECOVERY, queue.qqs_unread_sd());   // v3.4.7: or up to 16 moves of the print ran at the park point
     pz_rel = gcode.axis_relative;
     pz_feed = feedrate_mm_s;
     pz_valid = true;
