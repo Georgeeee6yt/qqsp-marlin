@@ -454,13 +454,15 @@ namespace qqs {
 
   // Leave the wizard: restore the starting values (and the heaters).
   static void cal_leave() {
-    cal_unsent = false;   // a Z tap not sent yet is dropped with the wizard
-    cal_res.H = cal_orig_H; cal_res.R = cal_orig_R;
-    LOOP_ABC(i) { cal_res.adj[i] = cal_orig_adj[i]; cal_res.ang[i] = cal_orig_ang[i]; }
     char h[32], cmd[64];
     // manual mesh (v3.2.44): the geometry was never touched, and the mesh only changes at the very end
     sprintf_P(cmd, cal_active && !mm ? PSTR("M2006 A\nM2006 S0\n%s") : PSTR("M2006 S0\n%s"), cal_heat_back(h));
     if (!run(cmd)) return;
+    // v3.4.7 (GPT R4 F17): only once it is really on its way (M2006 A reads these when it runs). Before, a refused Quit
+    // left the start values with the new leftover, and in round 1 that looked "settled": Save turned green.
+    cal_unsent = false;   // a Z tap not sent yet is dropped with the wizard
+    cal_res.H = cal_orig_H; cal_res.R = cal_orig_R;
+    LOOP_ABC(i) { cal_res.adj[i] = cal_orig_adj[i]; cal_res.ang[i] = cal_orig_ang[i]; }
     if (mm) { if (mm_dg) go_dg(); else go_mesh(); } else ui.return_to_status();
   }
   // Back from the prep page (nothing started): heaters back, to the settings page.
@@ -697,9 +699,9 @@ namespace qqs {
   static void cal_again() {
     if (!cal_ok) return;
     char cmd[48];
-    cal_idx = 0; cal_prev = NAN; cal_round++;
-    sprintf_P(cmd, PSTR("M2006 A\nM2006 P%u Z1.50"), cal_pt());
+    sprintf_P(cmd, PSTR("M2006 A\nM2006 P%u Z1.50"), cal_order(cal_n)[0]);
     if (!run(cmd)) return;
+    cal_idx = 0; cal_prev = NAN; cal_round++;
     cal_cur = 1.5f; cal_unsent = false;
     ui.set_status(TR("套用，再量一輪…", "Applying, homing, next round…"));
     ui.goto_screen(cal_point_screen);
@@ -794,10 +796,11 @@ namespace qqs {
       else if (cal_fail >= 5) text(X0, y, F_S, C_WARN, C_BG, TR("5 輪過不了：請排查傳動與定位機構", "5 rounds failed: check drive parts"));
     }
 
-    Btn ab; ab.icon = &qqs_i18_x; ab.label = TR("放棄", "Quit"); button(4, 180, 84, 56, ab, cal_abandon);
-    Btn ag; ag.label = TR("套用", "Apply"); ag.sub = TR("再量一輪", "Next round"); ag.enabled = cal_ok; button(92, 180, 108, 56, ag, cal_again);
+    const bool rdy = queue_idle();   // the nozzle is still going up from the last point: not yet
+    Btn ab; ab.icon = &qqs_i18_x; ab.label = TR("放棄", "Quit"); ab.enabled = rdy; button(4, 180, 84, 56, ab, cal_abandon);
+    Btn ag; ag.label = TR("套用", "Apply"); ag.sub = TR("再量一輪", "Next round"); ag.enabled = cal_ok && rdy; button(92, 180, 108, 56, ag, cal_again);
     Btn sv; sv.icon = &qqs_i18_device_floppy; sv.label = (!pass && !cal_settled() && cal_fail >= 5) ? TR("強制存檔", "Force save") : TR("套用並存檔", "Apply & Save");
-    sv.enabled = cal_ok && (pass || cal_settled() || cal_fail >= 5);
+    sv.enabled = cal_ok && rdy && (pass || cal_settled() || cal_fail >= 5);
     if (sv.enabled) { sv.fg = (pass || cal_settled()) ? C_OK : C_STOP; sv.border = sv.fg; }
     button(204, 180, 112, 56, sv, cal_save);
   }
