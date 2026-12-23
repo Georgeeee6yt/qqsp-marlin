@@ -32,6 +32,7 @@ static FRESULT f_mount(FATFS*,const char*,int){return FR_OK;}
 static FRESULT f_open(FIL*f,const char*n,int){ f->n=nm(n); sd[f->n]=""; return FR_OK; }
 static void bspend(uint64_t us);
 static FRESULT f_write(FIL*f,const uint8_t*d,UINT n,UINT*w){ bspend(sdWriteUs); if(writeErrAt>=0&&(long)sd[f->n].size()>=writeErrAt){*w=0;return FR_DISK_ERR;} UINT k=n; if((long)k>sdFree) k=sdFree; sdFree-=k; sd[f->n].append((const char*)d,k); *w=k; return FR_OK; }
+static bool syncErr=false; static int syncs=0; static FRESULT f_sync(FIL*){ syncs++; bspend(sdWriteUs*4); return syncErr?FR_DISK_ERR:FR_OK; }
 static FRESULT f_close(FIL*){ return closeErr?FR_DISK_ERR:FR_OK; }
 static FRESULT f_unlink(const char*n){ return sd.erase(nm(n))?FR_OK:FR_NO_FILE; }
 static FRESULT f_rename(const char*a,const char*b){ if(renErr) return FR_DISK_ERR; if(sd.count(nm(b))) return FR_EXIST; auto it=sd.find(nm(a)); if(it==sd.end()) return FR_NO_FILE; string v=it->second; sd.erase(it); sd[nm(b)]=v; return FR_OK; }
@@ -145,7 +146,7 @@ static string gen(size_t n){ string s; uint32_t x=n; while(s.size()<n){ x=x*1103
 static int fails=0;
 static void show(const char*what,const string&want,const char*name){ auto it=sd.find(name); string f= it==sd.end()?"no file": it->second==want?"file OK":"FILE WRONG("+std::to_string(it->second.size())+"/"+std::to_string(want.size())+")"; string extra; for(auto&p:sd) if(p.first!=name) extra+=" +"+p.first;
   bool okweb=mod::code==200, okfile=it!=sd.end()&&it->second==want; printf("%-46s web=%d %-22s %s%s bed=%d%s\n",what,mod::code,mod::reply.c_str(),f.c_str(),extra.c_str(),board::thermalManager.b, okweb&&!okfile?"   <-- FALSE SUCCESS":""); }
-static void run(std::function<void()> f){ T=0; bRx.clear(); mRx.clear(); sd.clear(); sdFree=1L<<40; closeErr=renErr=false; mountErr=0; qqs::cal_active=false; board::card.ok=true; writeErrAt=-1; dropAt=corruptLenAt=sentBytes=0; io4=true; espRst=false; resets=0; dmaOn=false; bBaud=mBaud=115200; memset(&board::qqs_wdiag,0,sizeof(board::qqs_wdiag)); board::qqs_wdiag.hs_req=board::pollH; board::dma_stopped=0; board::thermalManager.b=60; board::CardReader::p=board::paused=board::moving=board::qqs_wifi_idle_ctx=board::card.open=false;
+static void run(std::function<void()> f){ T=0; bRx.clear(); mRx.clear(); sd.clear(); sdFree=1L<<40; closeErr=renErr=syncErr=false; syncs=0; mountErr=0; qqs::cal_active=false; board::card.ok=true; writeErrAt=-1; dropAt=corruptLenAt=sentBytes=0; io4=true; espRst=false; resets=0; dmaOn=false; bBaud=mBaud=115200; memset(&board::qqs_wdiag,0,sizeof(board::qqs_wdiag)); board::qqs_wdiag.hs_req=board::pollH; board::dma_stopped=0; board::thermalManager.b=60; board::CardReader::p=board::paused=board::moving=board::qqs_wifi_idle_ctx=board::card.open=false;
   mod::transfer_state=mod::TRANSFER_IDLE; mod::transfer_file_flag=mod::rcv_end_flag=false; mod::qqsFast=false; mod::qqsBoardNew=true; mod::uart_send_size=0; mod::stallTail=0; mod::kbs=200; mod::cl.up=true; mod::script=f;
   getcontext(&cB); cB.uc_stack.ss_sp=stB; cB.uc_stack.ss_size=sizeof stB; cB.uc_link=0; makecontext(&cB,(void(*)())board::run,0); getcontext(&cM); cM.uc_stack.ss_sp=stM; cM.uc_stack.ss_size=sizeof stM; cM.uc_link=0; makecontext(&cM,(void(*)())mod::entry,0); cur=2; swapcontext(&cMain,&cM); }
 int main(int c,char**v){ trace=c>1&&v[1][0]=='t'; if(getenv("OLDMOD")) board::pollH=false; setvbuf(stdout,0,_IONBF,0);
@@ -159,6 +160,8 @@ int main(int c,char**v){ trace=c>1&&v[1][0]=='t'; if(getenv("OLDMOD")) board::po
   run([&]{ writeErrAt=100000; up("a.gcode",A); show("T04b write error",A,"a.gcode"); });
   run([&]{ closeErr=true; up("a.gcode",A); show("T04c error when closing the file",A,"a.gcode"); });
   run([&]{ sd["a.gcode"]="old"; renErr=true; up("a.gcode",A); show("T04d error when renaming",A,"a.gcode"); if(sd["UPLOAD.TMP"]!=A) printf("      the complete UPLOAD.TMP is gone!\n"); });
+  run([&]{ syncErr=true; up("a.gcode",A); show("T04g error when writing the folder entry",A,"a.gcode"); });
+  run([&]{ sdWriteUs=60000; up("a.gcode",A); show("T04h slow card: one folder entry write",A,"a.gcode"); if(syncs>1) printf("      %d of them!\n",syncs); sdWriteUs=3000; });
   run([&]{ mountErr=1; up("a.gcode",A); show("T04e card mounts at the second try",A,"a.gcode"); });
   run([&]{ mountErr=9; up("a.gcode",A); show("T04f card does not mount again",A,"a.gcode"); if(mod::code==200) printf("      said saved without a usable card!\n"); });
   run([&]{ string old="old"; sd["a.gcode"]=old; up("a.gcode",A,150000); show("T05a same name, cut off (old must stay)",old,"a.gcode"); });

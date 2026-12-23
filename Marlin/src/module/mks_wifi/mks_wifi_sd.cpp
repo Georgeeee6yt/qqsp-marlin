@@ -357,6 +357,14 @@ void mks_wifi_start_file_upload(ESP_PROTOC_FRAME *packet){
                break;
             }
 
+            // v3.4.7 (George): the folder entry gets its first cluster now, not only at f_close(). After a power cut half
+            // way UPLOAD.TMP was 0 KB with no cluster: nothing could free what had been written (qqs_tools/powercut_test)
+            if(file_size_writen == 0 && (res = f_sync((FIL *)&upload_file)) != FR_OK){
+               ERROR("Sync err %d",res);
+               fail_reason = 'W';
+               break;
+            }
+
             file_size_writen+=bytes_writen;
             file_data_size -= data_to_write;
             
