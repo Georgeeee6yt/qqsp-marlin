@@ -733,7 +733,8 @@ bool qqs_resume_unpark() {
 
   // v3.4.6 (GPT R2 F14): stay paused instead of printing on when the position is not known (it went on in the air at
   // the park point) or the nozzle did not get hot (Stop pressed during the wait, or no target at all)
-  if (axes_should_home()) { ui.set_status(TR("請先歸零", "Home first")); return false; }
+  // (not trusted: the motors were released while paused)
+  if (axes_should_home() || !all_axes_trusted()) { ui.set_status(TR("請先歸零", "Home first")); return false; }
 
   HOTEND_LOOP() thermalManager.reset_hotend_idle_timer(e);
   if (thermalManager.degTargetHotend(active_extruder) && !thermalManager.hotEnoughToExtrude(active_extruder))

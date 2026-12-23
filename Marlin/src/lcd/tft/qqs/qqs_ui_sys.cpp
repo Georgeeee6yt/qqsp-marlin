@@ -329,6 +329,12 @@ namespace qqs {
   void sys_poll() {
     // v3.2.31 (GPT review E03): the E direction can change outside the extruder page (M501 / M502 / settings load):
     // rewrite the DIR pins once the planner is idle. The direction bits stay as they are, only the pin level follows.
+    // v3.4.6: several pages say "saved" when the save is only queued; if it then fails, say so whatever screen is up
+    static uint8_t save_seen = 0;
+    if (save_seen != qqs_save_seq) {
+      save_seen = qqs_save_seq;
+      if (!qqs_save_ok) { ui.set_status(TR("存檔失敗", "Save failed")); redraw(); }
+    }
     ex_poll();                           // v3.2.32: extruder-page test clean-up, whatever screen is up
     TERN_(ADVANCED_PAUSE_FEATURE, qqs_pause_poll());   // v3.4.5: saved pause modes don't outlive the pause
     #if ENABLED(QQS_ZADJ)
