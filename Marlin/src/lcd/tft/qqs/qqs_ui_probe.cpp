@@ -747,7 +747,8 @@ namespace qqs {
     if (cool_tick()) redraw();
     if (!live(next_ms, nozzle_cool() ? 60000 : 2000)) return;
     touch.clear();
-    header(TR("一鍵校準＋網格", "One-Tap Cal + Mesh"), go_probe);
+    // v3.4.7 (GPT R6 F32): not started: the wizard's "no tap on the probe" is not for the next job from the hub
+    header(TR("一鍵校準＋網格", "One-Tap Cal + Mesh"), []{ qqs_wz_notap = false; go_probe(); });
     canvas(0, HEADER_H, TFT_WIDTH, 92, C_BG);
     text(10, 4,  F_S, C_TEXT, C_BG, TR("1. 歸零、下降 20 mm，裝上探頭並按一下。", "1. Homes, down 20 mm; fit probe, press it."));
     text(10, 22, F_S, C_TEXT, C_BG, TR("2. 上 5 mm，倒數 5 秒手離開，量 5 次確認。", "2. Up 5 mm, 5 s hands off; 5 probes check it."));

@@ -95,7 +95,7 @@ namespace qqs {
   static void zo_p05() { zo_add(+0.05f); }
   static void zo_p10() { zo_add(+0.10f); }
   static void zo_center() {
-    if (run(all_axes_homed() ? "G90\nG1 Z5 F3000\nG1 X0 Y0 F4800\nG1 Z0 F300" : "G28\nG90\nG1 Z5 F3000\nG1 X0 Y0 F4800\nG1 Z0 F300"))
+    if (run(all_axes_homed() && all_axes_trusted() ? "G90\nG1 Z5 F3000\nG1 X0 Y0 F4800\nG1 Z0 F300" : "G28\nG90\nG1 Z5 F3000\nG1 X0 Y0 F4800\nG1 Z0 F300"))
       ui.set_status(TR("到中心 Z0：紙放噴嘴下試拉", "Center Z0: paper under nozzle"));
     redraw();
   }
@@ -133,6 +133,7 @@ namespace qqs {
     { Btn b; b.icon = &qqs_i18_device_floppy;  b.label = TR("存檔", "Save"); b.fg = C_OK; b.border = C_OK; button(216, 182, 100, 54, b, zo_save); }
   }
 
+  static bool zoff_open() { return ui.currentScreen == zoff_screen; }
   void go_zoff() {
     if (job_active()) { ui.set_status(TR("列印中請用列印畫面的 Z 微調", "Printing: use Z adjust instead")); redraw(); return; }
     zo_pending = 0;
@@ -1449,6 +1450,12 @@ namespace qqs {
   }
 
 } // namespace qqs
+
+// v3.4.7 (GPT R6 F28): X and Y let go after 6 minutes without a move (DEFAULT_STEPPER_DEACTIVE_TIME). On a delta those are two
+// towers: the nozzle sinks, all_axes_homed() stays true and the next point is measured from a wrong position. No time limit
+// while someone works at the nozzle: paper steps (calibration, mesh, probe height, rough Z0), a probe job (it also waits
+// for the probe to be fitted / taken off) and the first-layer page. M84 still lets go.
+bool qqs_hold_motors() { return qqs::cal_active || qqs::pj.running || qqs::zoff_open(); }
 
 void qqs_term_putc(const uint8_t c, const bool wifi_only) { qqs::term_capture(c, wifi_only); }
 

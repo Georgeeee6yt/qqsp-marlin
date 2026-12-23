@@ -398,6 +398,10 @@ void startOrResumeJob() {
 
 #endif // SDSUPPORT
 
+#if ENABLED(QQS_UI)
+  bool qqs_hold_motors();   // lcd/tft/qqs/qqs_ui_tools.cpp
+#endif
+
 /**
  * Minimal management of Marlin's core activities:
  *  - Keep the command buffer full
@@ -419,7 +423,8 @@ inline void manage_inactivity(const bool no_stepper_sleep=false) {
 
   // Prevent steppers timing-out
   const bool do_reset_timeout = no_stepper_sleep
-                               || TERN0(PAUSE_PARK_NO_STEPPER_TIMEOUT, did_pause_print);
+                               || TERN0(PAUSE_PARK_NO_STEPPER_TIMEOUT, did_pause_print)
+                               || TERN0(QQS_UI, qqs_hold_motors());
 
   // Reset both the M18/M84 activity timeout and the M85 max 'kill' timeout
   if (do_reset_timeout) gcode.reset_stepper_timeout(ms);
