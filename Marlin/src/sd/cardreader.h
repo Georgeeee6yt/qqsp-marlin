@@ -108,6 +108,7 @@ public:
     // QQS-Pro web page (M2012 / M2013): Marlin's own long names turn every non-Latin character into '_',
     // so these read the VFAT entries themselves and give UTF-8.
     static char qqs_job_lfn[QQS_JOB_LFN];           // long name of the file opened by openFileRead
+    static uint8_t qqs_mounts;                       // v3.4.7: counts mount(): the working folder is the root again
     static bool qqs_open_dir(MediaFile &d, const char *path);    // path of 8.3 names from the root ("/A/B")
     static bool qqs_next(MediaFile &d, dir_t &p, char *name, const uint16_t cap);   // next folder / *.G* file
     static void qqs_83(char *buf, const dir_t &p);   // its 8.3 name ("NAME.EXT")

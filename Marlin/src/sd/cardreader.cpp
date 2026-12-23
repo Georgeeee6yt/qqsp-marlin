@@ -230,6 +230,8 @@ uint16_t CardReader::qqs_newest(uint32_t *k, uint8_t *ix, const uint16_t cap) {
   return kept;
 }
 
+uint8_t CardReader::qqs_mounts = 0;
+
 bool CardReader::qqs_open_dir(MediaFile &d, const char *path) {
   if (!isMounted()) return false;
   d = root;
@@ -617,6 +619,7 @@ void CardReader::printSelectedFilename() {
 }
 
 void CardReader::mount() {
+  TERN_(QQS_UI, qqs_mounts++);
   flag.mounted = false;
   if (root.isOpen()) root.close();
 

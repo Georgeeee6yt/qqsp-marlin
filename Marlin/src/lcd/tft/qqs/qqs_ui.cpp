@@ -320,6 +320,10 @@ namespace qqs {
   static uint8_t fb_ord[FB_SORT_MAX], fb_in[32];
   static uint16_t fb_sorted = 0, fb_sorted_of = 0xFFFF;   // entries in fb_ord / file count they were sorted for
   static bool fb_dirty = true;                             // folder changed or card re-read
+  // v3.4.7 (GPT R4 F15): every mount (an upload ends with one) puts CardReader back in the root folder. fb_dos is a
+  // name inside the folder it was picked in: after a mount it could be another file of the same name in the root.
+  static uint8_t fb_mounts = 0;                            // card.qqs_mounts the list and fb_dos belong to
+  static bool fb_stale() { return fb_mounts != card.qqs_mounts || !card.isMounted(); }
   static void fb_sort(const uint16_t count) {
     uint32_t k[FB_SORT_MAX];
     fb_sorted = count ? card.qqs_newest(k, fb_ord, FB_SORT_MAX) : 0;
@@ -393,6 +397,7 @@ namespace qqs {
   static void fb_tap(const uint8_t row) {
     const uint16_t i = fb_page * FB_ROWS + row;
     if (i >= fb_count) return;
+    if (fb_stale()) { redraw(); return; }
     card.getfilename_sorted(fb_idx(i));
     if (card.flag.filenameIsDir) {
       const uint8_t d = fb_depth;   // depth before the cd
@@ -423,6 +428,7 @@ namespace qqs {
     if (!ui.should_draw()) return;
     touch.clear();
 
+    if (fb_mounts != card.qqs_mounts) { fb_mounts = card.qqs_mounts; fb_dirty = true; fb_page = fb_depth = 0; }
     const uint8_t depth = fb_depth;
     const char *title = card.flag.workDirIsRoot ? TR("選擇檔案", "Select File")
                       : (depth >= 1 && depth <= COUNT(fb_dirname)) ? fb_dirname[depth - 1] : TR("資料夾", "Folder");
@@ -482,6 +488,7 @@ namespace qqs {
 
   static void fc_back()  { ui.goto_screen(files_screen); }
   static void fc_start() {
+    if (fb_stale()) { ui.goto_screen(files_screen); return; }   // v3.4.7 (GPT R4 F15): pick it again
     card.openAndPrintFile(fb_dos);
     ui.return_to_status();
     ui.reset_status();
@@ -489,6 +496,7 @@ namespace qqs {
 
   static void file_confirm_screen() {
     if (!ui.should_draw()) return;
+    if (fb_stale()) { ui.goto_screen(files_screen); return; }   // a mount asks for a redraw
     touch.clear();
     header(TR("開始列印", "Print"), fc_back);
 
