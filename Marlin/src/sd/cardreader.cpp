@@ -250,6 +250,36 @@ bool CardReader::qqs_open_dir(MediaFile &d, const char *path) {
   return true;
 }
 
+bool CardReader::qqs_cwd(char *path, const uint16_t cap) {
+  uint16_t n = 0;
+  path[0] = '\0';
+  LOOP_L_N(i, workDirDepth) {
+    char dos[13];
+    if (!workDirParents[i].getDosName(dos)) return false;
+    const uint8_t l = strlen(dos);
+    if (n + l + 2 > cap) return false;
+    path[n++] = '/';
+    strcpy(path + n, dos);
+    n += l;
+  }
+  return true;
+}
+
+bool CardReader::qqs_cd(const char *path) {
+  if (!isMounted()) return false;
+  cdroot();
+  while (*path) {
+    while (*path == '/') path++;
+    char seg[13];
+    uint8_t n = 0;
+    while (*path && *path != '/') { if (n >= 12) return false; seg[n++] = *path++; }
+    seg[n] = '\0';
+    const uint8_t was = workDirDepth;
+    if (n) { cd(seg); if (workDirDepth == was) return false; }
+  }
+  return true;
+}
+
 static uint8_t qqs_sfn_sum(const uint8_t *n) {
   uint8_t s = 0;
   for (uint8_t i = 0; i < 11; i++) s = ((s & 1) << 7) + (s >> 1) + n[i];

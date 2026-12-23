@@ -20,7 +20,7 @@ for tag,rd in (('old',old),('new',new)):
     d=''
     for f in ('qqs/qqs_anim_data.cpp','qqs/qqs_anim2_data.cpp','qqs/qqs_assets.cpp'):
         s=rd(f); d+='\n'.join(m[0] for m in re.finditer(r'(?:static |extern )?const (?:uint8_t \w+\[[^\]]*\](?: PROGMEM)? = \{[^}]*\};|qqs_bitmap_t \w+ = \{[^}]*\};)',s))+'\n'
-    n=re.findall(r'const qqs_bitmap_t (\w+) =',d); names=names or n; assert n==names
+    n=re.findall(r'const qqs_bitmap_t (\w+) =',d); names=names or n; assert set(n)>=set(names); n=names   # pictures added since are left out
     open(f'{O}/{tag}.inc','w').write(d.replace('extern ','')+'\n'.join(o)+'\nstatic const qqs_bitmap_t * const all[] = { '+', '.join('&'+x for x in n)+' };\n')
 open(f'{O}/names.inc','w').write('static const char * const names[] = { '+', '.join('"%s"'%x for x in names)+' };\n')
 P

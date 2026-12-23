@@ -17,6 +17,9 @@
  *   M2016 T<secs>  the time from the module's NTP sync (v3.2.24), Unix seconds already in local time (UTC+8);
  *                  no answer. Files created or written on the card get this time (FatFs get_fattime) instead of
  *                  the fixed 2018-02-12 the FB4S driver used; before the first M2016 after power-up they still do.
+ *   M2017 H<hex>   delete a G-code file (v3.4.7; hex of its 8.3 path from the root):
+ *                    "QQSD <code>"  0 deleted, 1 a job is open, 2 printer busy (as M2014), 3 no such file, 4 no card,
+ *                    5 bad argument, 6 the card would not delete it
  *
  * While an SD print waits for its temperatures (M109 / M190) Marlin runs only idle(), so nothing reads the
  * module: qqs_wifi_task() reads it then, answers the module's status queries directly and queues the rest.
@@ -32,6 +35,8 @@
 #include "../planner.h"
 #include "mks_wifi.h"
 #include "mks_wifi_gcodes.h"
+#include "mks_wifi_sd.h"
+#include "../../libs/fatfs/ff.h"
 #include "qqs_espflash.h"
 #include "qqs_wifi_web.h"
 #include "../../lcd/tft/qqs/qqs_wifi_diag.h"
@@ -170,6 +175,57 @@ static void print_start(const char *arg) {
   out(b);
 }
 
+// ---- M2017: delete a file ----
+
+// Through FatFs, as the uploads: it also removes the long name's entries and keeps the card's free-space count,
+// Marlin's own M30 does neither. The caller makes sure that no job is open.
+uint8_t qqs_file_delete(const char *path) {
+  const char * const slash = strrchr(path, '/');
+  const size_t n = slash ? slash - path : 0;   // length of the folder part
+  char full[400];                              // "0:" + folder + "/" + name
+  if (!slash || !slash[1] || strlen(slash + 1) > 12 || n > 150) return 5;
+  if (!card.isMounted()) card.mount();
+  if (!card.isMounted()) return 4;
+  strcpy(full, "0:");
+  memcpy(full + 2, path, n); full[n + 2] = '\0';
+  char * const name = full + n + 3;
+  {
+    MediaFile dir;
+    dir_t p;
+    char dos[13];
+    if (!CardReader::qqs_open_dir(dir, full + 2)) return 3;
+    full[n + 2] = '/';
+    do {                                       // folders and G-code files only, like the lists
+      if (!CardReader::qqs_next(dir, p, name, sizeof(full) - (n + 3))) return 3;
+      CardReader::qqs_83(dos, p);
+    } while (DIR_IS_SUBDIR(&p) || strcasecmp(dos, slash + 1));
+    bool ascii = true;
+    for (const char *c = dos; *c; c++) if (uint8_t(*c) > 0x7E) ascii = false;
+    // A PC with a Chinese Windows writes 8.3 names in its own code page, FatFs cannot find those: the long name then
+    if (ascii) strcpy(name, dos);
+    else if (strlen(name) >= 3 && !strcmp_P(name + strlen(name) - 3, PSTR("…"))) return 6;   // cut: not its whole name
+  }
+  TERN_(USE_WATCHDOG, hal.watchdog_refresh());
+  const bool ok = !mks_wifi_sd_init() && f_unlink(full) == FR_OK;
+  TERN_(USE_WATCHDOG, hal.watchdog_refresh());
+  mks_wifi_sd_deinit();                        // mounts the card again
+  if (!card.isMounted()) card.mount();
+  return ok ? 0 : 6;
+}
+
+static void file_delete(const char *arg) {
+  char path[80];
+  uint8_t r;
+  if (!unhex(arg, path, sizeof(path)) || path[0] != '/') r = 5;
+  else if (printJobOngoing() || printingIsPaused() || card.isFileOpen()) r = 1;
+  // home screen or file screens only (they notice the re-mount), nothing running or about to (a print just asked for)
+  else if (qqs_wifi_idle_ctx || L.on || planner.has_blocks_queued() || queue.has_commands_queued() || !qqs::wifi_can_start()) r = 2;
+  else r = qqs_file_delete(path);
+  char b[12];
+  sprintf_P(b, PSTR("QQSD %u\n"), r);
+  out(b);
+}
+
 // ---- M2015: pause / resume / stop ----
 
 static void ctl(const char *arg) {
@@ -225,6 +281,7 @@ bool qqs_wifi_direct(const char *line) {
   if (is(line, PSTR("M2013"))) { list_start(line + 5); return true; }
   if (is(line, PSTR("M2014"))) { print_start(line + 5); return true; }
   if (is(line, PSTR("M2015"))) { ctl(line + 5); return true; }
+  if (is(line, PSTR("M2017"))) { file_delete(line + 5); return true; }
   if (is(line, PSTR("M2016"))) { set_clock(line + 5); return true; }
   if (qqs_wifi_idle_ctx) {   // the module's own status queries, while the queue is stuck in a heat wait
     if (is(line, PSTR("M997"))) { mks_m997(); return true; }

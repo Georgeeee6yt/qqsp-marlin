@@ -15,6 +15,9 @@
 #include "qqs_tools.h"
 #include "qqs_settings.h"
 #include "qqs_wifi_diag.h"
+#ifdef MKS_WIFI
+  #include "../../../module/mks_wifi/qqs_wifi_web.h"
+#endif
 #include "../tft.h"
 #include "../touch.h"
 #include "../../marlinui.h"
@@ -311,6 +314,8 @@ namespace qqs {
   static char fb_dos[13];  // 8.3 name of the file waiting for confirmation
   static char fb_name[FB_NAME_MAX];            // its display name
   static uint32_t fb_size = 0;
+  static bool fc_ask = false;                  // confirmation page: the "delete?" box is up
+  static const char *fc_note = nullptr;        //                    why it was not deleted
 
   // v3.4.5: newest first by the files' modified time (folders on top). The FAT keeps directory order,
   // which is copy order or reused slots, not time. The newest 150 of the whole folder come first (the
@@ -415,6 +420,7 @@ namespace qqs {
       strncpy(fb_dos, card.filename, sizeof(fb_dos) - 1); fb_dos[sizeof(fb_dos) - 1] = '\0';
       fb_display_name(fb_name, true);
       fb_size = qqs_sel_size;
+      fc_ask = false; fc_note = nullptr;
       ui.goto_screen(file_confirm_screen);
     }
   }
@@ -486,7 +492,30 @@ namespace qqs {
 
   // ---- Confirm ----
 
+  // v3.4.7 (George): delete the file, asked once more in a box
   static void fc_back()  { ui.goto_screen(files_screen); }
+  static void fc_del()    { if (!busy_refuse()) fc_ask = true; else fc_note = TR("忙碌中，請稍候", "Busy, please wait"); redraw(); }
+  static void fc_del_no() { fc_ask = false; redraw(); }
+  static void fc_del_yes() {
+    fc_ask = false;
+    if (fb_stale()) { ui.goto_screen(files_screen); return; }
+    if (job_active()) { ui.return_to_status(); return; }
+    if (busy_refuse()) { fc_note = TR("忙碌中，請稍候", "Busy, please wait"); return; }
+    #ifdef MKS_WIFI
+      char path[MAXPATHNAMELENGTH + 1];
+      const bool ok = card.qqs_cwd(path, sizeof(path) - 14);
+      const uint8_t n = strlen(path), depth = fb_depth;
+      uint8_t r = 5;
+      if (ok) { path[n] = '/'; strcpy(path + n + 1, fb_dos); r = qqs_file_delete(path); path[n] = '\0'; }
+      if (ok && card.qqs_cd(path)) fb_depth = depth;   // it re-mounted the card: back into the folder
+      else { fb_depth = fb_page = 0; if (card.isMounted()) card.cdroot(); }
+      fb_mounts = card.qqs_mounts;
+      fb_dirty = true;
+      DONE_BUZZ(!r);
+      if (r && r != 3 && ok) { fc_note = TR("刪除失敗", "Delete failed"); redraw(); return; }
+    #endif
+    ui.goto_screen(files_screen);
+  }
   static void fc_start() {
     if (fb_stale()) { ui.goto_screen(files_screen); return; }   // v3.4.7 (GPT R4 F15): pick it again
     card.openAndPrintFile(fb_dos);
@@ -516,12 +545,24 @@ namespace qqs {
     const int16_t ty = l2[0] ? 44 : 54;
     text_c(0, ty, TFT_WIDTH, F_M, C_TEXT, C_BG, l1);
     if (l2[0]) text_c(0, ty + 21, TFT_WIDTH, F_M, C_TEXT, C_BG, l2);
-    text_c(0, 92, TFT_WIDTH, F_S, C_MUTED, C_BG, fb_fmt_size(fb_size));
+    text_c(0, 92, TFT_WIDTH, F_S, fc_note ? C_WARN : C_MUTED, C_BG, fc_note ?: fb_fmt_size(fb_size));
+    fc_note = nullptr;
 
+    // Delete is the far one from Print
+    const char * const dot = strrchr(fb_dos, '.');
+    Btn d; d.icon = &qqs_i28_trash; d.label = TR("刪除", "Delete"); d.fg = C_STOP; d.enabled = dot && (dot[1] | 0x20) == 'g' && !job_active();   // not a .BIN
+    button(4, 150, 84, 84, d, fc_del);
     Btn c; c.icon = &qqs_i28_x; c.label = TR("取消", "Cancel");
-    button(4, 150, 154, 84, c, fc_back);
+    button(92, 150, 84, 84, c, fc_back);
     Btn s; s.icon = &qqs_i28_player_play; s.label = TR("開始列印", "Print"); s.fg = C_ACCENT; s.border = C_ACCENT;
-    button(162, 150, 154, 84, s, fc_start);
+    button(180, 150, 136, 84, s, fc_start);
+
+    if (fc_ask) {
+      strcpy(l1, fb_name); fb_fit(l1, F_S, 260);
+      Btn no; no.icon = &qqs_i28_x; no.label = TR("取消", "Cancel");
+      Btn yes; yes.icon = &qqs_i28_trash; yes.label = TR("刪除", "Delete"); yes.fg = C_STOP; yes.border = C_STOP;
+      ask_box(TR("刪除這個檔案？", "Delete this file?"), l1, TR("刪掉就救不回來。", "This cannot be undone."), no, fc_del_no, yes, fc_del_yes);
+    }
   }
 
   // Web page (M2014): start only from the home screen or the file list, never in the middle of a tool.

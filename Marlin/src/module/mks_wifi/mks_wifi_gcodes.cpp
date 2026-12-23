@@ -111,8 +111,11 @@ void mks_m27(void){
 }
 
 void mks_m30(char *filename){
+
+  // v3.4.7: it takes the card away from Marlin, a print running or paused would end
+  if (printJobOngoing() || printingIsPaused() || card.isFileOpen()) { SERIAL_ECHOLNPGM("M30: not while printing"); return; }
   
-  if( (filename[0] == '1') && (filename[1]=':') ){ //Full path form Cura "1:/filename"
+  if( (filename[0] == '1') && (filename[1]==':') ){ //Full path form Cura "1:/filename"
     filename[0]='0';
   }
   
