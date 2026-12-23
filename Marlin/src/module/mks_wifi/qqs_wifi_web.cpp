@@ -320,7 +320,7 @@ static bool is(const char *line, PGM_P cmd) {
 
 bool qqs_wifi_direct(const char *line) {
   if (is(line, PSTR("M2012"))) {
-    if (line[5] == ' ' && line[6] == 'H') qqs_wdiag.hs_req = 1;   // v3.4.5: a QQS1.12+ module (4 Mbps uploads)
+    if (line[5] == ' ' && line[6] == 'H') qqs_wdiag.hs_req = line[7] == '2' ? 2 : 1;   // v3.4.5: a QQS1.12+ module (4 Mbps uploads); v3.4.7 "H2": see qqs_wifi_diag.h
     mks_m2012();
     return true;
   }

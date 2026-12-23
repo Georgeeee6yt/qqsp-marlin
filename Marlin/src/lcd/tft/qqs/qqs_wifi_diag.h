@@ -19,7 +19,8 @@ struct qqs_wifi_diag_t {
   uint32_t up_size, up_recv, up_written, up_pk;
   char up_reason;            // 'O' ok, 'T' timeout (nothing / no more data), 'H' bad head, 'S' sector skip,
                              // 'W' SD write error, 'E' DMA error, 'Z' finished but sizes differ, 'M' mount, 'F' open,
-                             // 'A' aborted by the module (v3.4.6: the browser went away), 'C' closing / naming the file
+                             // 'A' aborted by the module (v3.4.6: the browser went away), 'C' closing / naming the file,
+                             // 'N' no room on the card (v3.4.7)
   uint16_t up_cndtr;         // DMA bytes still expected in the current 1 KB packet when it ended (1024 = nothing came)
   uint16_t up_sr;            // USART1 status at the end (FE 0x02 / NE 0x04 / ORE 0x08 = baud or noise trouble)
   uint8_t up_first[8];       // first 8 bytes of the first packet (or of the partial buffer if none completed)
@@ -30,6 +31,8 @@ struct qqs_wifi_diag_t {
   // each upload start the board decides (4 Mbps if hs_req and no 4 Mbps upload failed since boot: hs_bad)
   // and tells the module "QQSU4" / "QQSU2" at 115200 before switching, so both use the board's choice.
   // GPT R1 F1: the first version had each side decide from the last poll; a lost reply split them.
+  // v3.4.7: "M2012 H2" = the module waits up to 10 s for the speed once it has heard "QQSUA": hs_req 2. The board looks
+  // at the card first (is there room?) and can still say no at 115200, with the module up and running.
   uint8_t hs_req, hs_bad, up_hs;
 };
 

@@ -654,7 +654,12 @@ volatile bool Temperature::raw_temps_ready = false;
    * Needs sufficient heater power to make some overshoot at target
    * temperature to succeed.
    */
+  #if ENABLED(QQS_UI)
+    bool qqs_m303_done = false;   // v3.4.7 (GPT R5): the last M303 ran to its end
+  #endif
+
   void Temperature::PID_autotune(const celsius_t target, const heater_id_t heater_id, const int8_t ncycles, const bool set_result/*=false*/) {
+    TERN_(QQS_UI, qqs_m303_done = false);
     celsius_float_t current_temp = 0.0;
     int cycles = 0;
     bool heating = true;
@@ -896,6 +901,8 @@ volatile bool Temperature::raw_temps_ready = false;
         // Use the result? (As with "M303 U1")
         if (set_result)
           GHV(_set_chamber_pid(tune_pid), _set_bed_pid(tune_pid), _set_hotend_pid(heater_id, tune_pid));
+
+        TERN_(QQS_UI, qqs_m303_done = true);
 
         TERN_(PRINTER_EVENT_LEDS, printerEventLEDs.onPidTuningDone(color));
 

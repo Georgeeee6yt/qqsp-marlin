@@ -17,6 +17,7 @@ get=lambda repo,rev,p: subprocess.check_output(['git','-C',repo,'show',rev+':'+p
 b=get(FW,fw,'Marlin/src/module/mks_wifi/mks_wifi_sd.cpp').decode('utf-8').replace('\r','')
 i=b.index('volatile uint8_t *file_buff=shared_mem;'); b=b[i:]; b=b[:b.rindex('#endif')]
 b=b.replace(func(b,'void mks_wifi_sd_ls'),'').replace(func(b,'uint8_t get_dos_filename'),'').replace(func(b,'void sd_delete_file'),'')
+b=re.sub(r'namespace qqs \{ void upload_no_room.*\n','',b)
 w=get(FW,fw,'Marlin/src/module/mks_wifi/mks_wifi.cpp').decode('utf-8').replace('\r','')
 k=w.index('case ESP_TYPE_FILE_FIRST:\n'); k2=w.index('case ESP_TYPE_FILE_FRAGMENT:',k); gate=w[k+len('case ESP_TYPE_FILE_FIRST:\n'):k2].replace('break;','')
 open(out+'/board_real.inc','w').write(b+'\nstatic void board_gate(ESP_PROTOC_FRAME *packet){\n'+gate+'\n}\n')

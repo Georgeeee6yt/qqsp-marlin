@@ -575,6 +575,10 @@ namespace qqs {
   bool wifi_can_start() {
     return ui.on_status_screen() || ui.currentScreen == files_screen || ui.currentScreen == file_confirm_screen;
   }
+  void upload_no_room(const bool early) {
+    ui.set_status(early ? TR("SD 卡空間不足，沒有接收", "SD card: not enough room") : TR("SD 卡滿了，上傳失敗", "SD card full, upload failed"), true);
+    if (early) ERR_BUZZ();
+  }
   void wifi_started() {
     if (ui.currentScreen == files_screen || ui.currentScreen == file_confirm_screen) ui.return_to_status();
     ui.reset_status();
@@ -1185,14 +1189,14 @@ namespace qqs {
   //       f=<fan %> v=<speed %> w=<flow %> z=<Z babystep, 0.01 mm> a=<1 animation off>
   //   QQSN <file name>   (only while a job runs; UTF-8 long name, see card.qqs_job_lfn)
   void wifi_status(void (*out)(const char *)) {
-    char b[112];
+    char b[128];
     const bool active = printingIsActive(), paused = printingIsPaused();
     const uint8_t st = stopping && (active || paused) ? 4 : paused ? 3 : active ? (wait_for_heatup ? 2 : 1) : 0;
     long rem = -1;
     #if ENABLED(SHOW_REMAINING_TIME)
       if (st) { const uint32_t r = ui.get_remaining_time(); if (r) rem = long(r); }
     #endif
-    snprintf_P(b, sizeof(b), PSTR("QQS s=%u p=%u e=%lu r=%ld t=%d/%d b=%d/%d f=%d v=%d w=%d z=%d a=%u h=%u\n"),
+    snprintf_P(b, sizeof(b), PSTR("QQS s=%u p=%u e=%lu r=%ld t=%d/%d b=%d/%d f=%d v=%d w=%d z=%d a=%u h=%u u=%u%c\n"),
       st, st ? ui.get_progress_percent() : 0, st ? (unsigned long)print_job_timer.duration() : 0UL, rem,
       int(thermalManager.degHotend(0) * 10), int(thermalManager.degTargetHotend(0)),
       #if HAS_HEATED_BED
@@ -1201,7 +1205,8 @@ namespace qqs {
         0, 0,
       #endif
       get_fan(), feedrate_percentage, planner.flow_percentage[0], int(lroundf(bs_total * 100)), qqs_settings.anim_off ? 1 : 0,
-      qqs_wdiag.hs_req && !qqs_wdiag.hs_bad);   // v3.4.5: h=1 = uploads run at 4 Mbps (the board says so per upload)
+      qqs_wdiag.hs_req && !qqs_wdiag.hs_bad,   // v3.4.5: h=1 = uploads run at 4 Mbps (the board says so per upload)
+      qqs_wdiag.up_count, qqs_wdiag.up_reason ? qqs_wdiag.up_reason : '-');   // v3.4.7: uploads so far + how the last one ended (qqs_wifi_diag.h)
     out(b);
     // The name is taken once, on the first poll of a job: card.longFilename / filename are CardReader's scratch
     // buffers and any later directory listing (M20 from a slicer, ...) overwrites them. The module polls every

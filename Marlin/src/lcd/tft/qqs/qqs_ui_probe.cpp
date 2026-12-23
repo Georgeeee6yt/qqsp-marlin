@@ -203,7 +203,7 @@ namespace qqs {
     // and saved. Cancelled: no list / map, just what will happen.
     if (pj.abort) {
       text_c(0, 30, PW, F_M, C_WARN, C_BG, TR("已取消", "Cancelled"));
-      text_c(0, 58, PW, F_S, C_MUTED, C_BG, TR("會讀回存檔的值", "Saved values reload"));
+      text_c(0, 58, PW, F_S, C_MUTED, C_BG, pj.kind == 'P' || pj.kind == 'R' ? TR("什麼都沒改。", "Nothing changed.") : TR("會讀回存檔的值", "Saved values reload"));
       return;
     }
     if (job_mesh()) {

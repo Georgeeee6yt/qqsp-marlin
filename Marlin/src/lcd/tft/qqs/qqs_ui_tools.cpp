@@ -28,6 +28,8 @@
   #include "../../../libs/buzzer.h"
 #endif
 
+extern bool qqs_m303_done;   // module/temperature.cpp
+
 #include "../../../MarlinCore.h"
 
 uint8_t qqs_save_seq; bool qqs_save_ok;   // set by M500 (v3.2.31)
@@ -861,9 +863,8 @@ namespace qqs {
   static millis_t pid_ms = 0;
   static bool pid_bed_last = false; // which one was tuned last (for the "done" highlight)
   static bool pid_stopped = false;  // stopped by hand
-  static bool pid_new = false;      // v3.4.7: the last run ended with new values (applied)
+  static bool pid_new = false;      // v3.4.7: the last run got to its end (new values applied)
   static bool pid_ask = false;      // the centred "save?" box is up
-  static float pid_old[3];          // P, I, D before tuning: unchanged after M303 = it failed
 
   // Temperature curve: one sample a second while tuning
   #define PID_HIST 148
@@ -909,7 +910,6 @@ namespace qqs {
 
   static void pid_start(const bool bed) {
     if (job_active() || pid_busy()) return;
-    pid_get(bed, pid_old);
     pid_stopped = false; pid_ask = false;
     if (!run(bed ? "M303 E-1 S60 C8 U1" : "M303 E0 S220 C8 U1")) return;
     pid_state = bed ? 2 : 1; pid_bed_last = bed;
@@ -980,8 +980,7 @@ namespace qqs {
     save_feedback_poll();
     if (pid_busy() && ELAPSED(millis(), pid_ms + 2000) && queue_idle()) {
       pid_state = 3;
-      float now[3]; pid_get(pid_bed_last, now);
-      pid_new = now[0] != pid_old[0] || now[1] != pid_old[1] || now[2] != pid_old[2];   // M303 sets them only at its end
+      pid_new = qqs_m303_done;
       pid_ask = pid_new;
       #if HAS_SOUND
         BUZZ(500, 2400);

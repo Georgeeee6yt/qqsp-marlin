@@ -7,6 +7,7 @@
 #include "../../libs/buzzer.h"  
 #include "../temperature.h"
 #include "../../libs/fatfs/fatfs_shared.h"
+#include "../../libs/fatfs/diskio.h"
 
 #ifdef MKS_WIFI
 
@@ -128,7 +129,7 @@ static void esp_restart() {
 
 // v3.4.5: words to a QQS1.12+ module (it polls with "M2012 H"), raw at 115200: "QQSU4" / "QQSU2" = this upload's
 // speed. v3.4.6 (GPT R1 F01, F02): "QQSUA" = a result will follow; "QQSUK" = saved on the card and the card is
-// mounted again, "QQSUE" = not saved, "QQSUB" = busy, not started.
+// mounted again, "QQSUE" = not saved, "QQSUB" = busy, not started. v3.4.7: "QQSUN" = not saved, no room on the card.
 static void esp_word(const char c) {
    if (!qqs_wdiag.hs_req) return;
    char b[] = "QQSU?\n";
@@ -142,6 +143,34 @@ void mks_wifi_refuse_upload(const char c) {
 }
 
 #define UPLOAD_TMP "0:/UPLOAD.TMP"   // v3.4.6 (GPT R1 F04): renamed once complete; a cut-off upload leaves nothing printable
+
+namespace qqs { void upload_no_room(const bool early); }   // qqs_ui.cpp: says so on the screen
+
+// v3.4.7: is there room for size bytes? Asked after UPLOAD.TMP was opened, so what a cut-off upload left is free again (a
+// file of the same name is not counted: it stays until the new one is complete). The card's own count (FSInfo) is believed
+// when it says yes. When it says no or is not there, the FAT is counted: a count that is too low must not refuse a file.
+// Any doubt = yes, the writes find out. Not with SysTick off (millis), not at the transfer speed.
+static bool card_has_room(const uint32_t size) {
+   FATFS * const fs = (FATFS *)&FATFS_Obj;
+   const uint32_t clus = uint32_t(fs->csize) * 512UL, need = size / clus + (size % clus ? 1 : 0) + 1;   // 1: the folder may grow
+   if (fs->free_clst <= fs->n_fatent - 2 && fs->free_clst >= need) return true;
+   if (fs->fs_type != FS_FAT16 && fs->fs_type != FS_FAT32) return true;
+   if (f_sync((FIL *)&upload_file) != FR_OK) return true;   // FatFs's own changes to the card first
+   const uint32_t t0 = millis(), per = fs->fs_type == FS_FAT32 ? 128 : 256;   // entries in a sector
+   uint32_t left = fs->n_fatent, n = 0;
+   uint8_t * const b = (uint8_t *)file_buff;                // nothing received yet
+   for (uint32_t sect = fs->fatbase; left;) {
+      const uint32_t sects = _MIN((left + per - 1) / per, uint32_t(FILE_BUFFER_SIZE) / 512), ent = _MIN(left, sects * per);
+      if (disk_read(fs->pdrv, b, sect, sects) != RES_OK || millis() - t0 > 5000) return true;
+      if (per == 128) { for (uint32_t i = 0; i < ent; i++) if (!(((uint32_t *)b)[i] & 0x0FFFFFFFUL)) n++; }
+      else            { for (uint32_t i = 0; i < ent; i++) if (!((uint16_t *)b)[i]) n++; }
+      sect += sects; left -= ent;
+      TERN_(USE_WATCHDOG, wd_reset());
+   }
+   fs->free_clst = n;                                       // counted once: written to the card with the next change
+   fs->fsi_flag |= 1;
+   return n >= need;
+}
 
 // QQS-Pro: the upload turns both heaters off; every way out (also the early ones) gives them back and
 // lets the module send again. Before v3.2.20 a failed mount / open left the heaters at 0 and IO4 high.
@@ -185,7 +214,8 @@ void mks_wifi_start_file_upload(ESP_PROTOC_FRAME *packet){
    // flush() returns once the bytes are out, long before the port is reset for the transfer below.
    qqs_wdiag.up_hs = qqs_wdiag.hs_req && !qqs_wdiag.hs_bad;
    esp_word('A');
-   esp_word(qqs_wdiag.up_hs ? '4' : '2');
+   const bool late_speed = qqs_wdiag.hs_req == 2;   // v3.4.7: told below, once the card is ready for the file
+   if (!late_speed) esp_word(qqs_wdiag.up_hs ? '4' : '2');
 
    dma_buff[0] = file_buff+FILE_BUFFER_SIZE;
    dma_buff[1] = file_buff+FILE_BUFFER_SIZE+ESP_PACKET_SIZE;
@@ -227,7 +257,7 @@ void mks_wifi_start_file_upload(ESP_PROTOC_FRAME *packet){
       qqs_wdiag.up_reason = 'M';
       ERROR("Error SD mount");
       ui.set_status((const char *)"Error SD mount",true);
-      esp_restart();
+      if (late_speed) esp_word('E'); else esp_restart();
       ui.update();
       mks_wifi_sd_deinit();
       upload_leave(save_bed, save_e0);
@@ -241,11 +271,25 @@ void mks_wifi_start_file_upload(ESP_PROTOC_FRAME *packet){
       qqs_wdiag.up_reason = 'F';
       ERROR("File open error %d",res);
       ui.set_status((const char *)"File open error",true);
-      esp_restart();
+      if (late_speed) esp_word('E'); else esp_restart();
       ui.update();
       mks_wifi_sd_deinit();
       upload_leave(save_bed, save_e0);
       return;
+   }
+
+   if (late_speed) {
+      if (!card_has_room(file_size)) {
+         qqs_wdiag.up_reason = 'N';
+         f_close((FIL *)&upload_file);
+         f_unlink(UPLOAD_TMP);
+         esp_word('N');
+         mks_wifi_sd_deinit();
+         upload_leave(save_bed, save_e0);
+         qqs::upload_no_room(true);
+         return;
+      }
+      esp_word(qqs_wdiag.up_hs ? '4' : '2');
    }
 
    #if ENABLED(TFT_480x320) || ENABLED(TFT_480x320_SPI)
@@ -353,7 +397,7 @@ void mks_wifi_start_file_upload(ESP_PROTOC_FRAME *packet){
             res=f_write((FIL *)&upload_file,(uint8_t*)file_buff,data_to_write,&bytes_writen);
             if(res || bytes_writen != data_to_write){   // v3.4.6: fewer bytes = the card is full
                ERROR("Write err %d",res);
-               fail_reason = 'W';
+               fail_reason = res ? 'W' : 'N';
                break;
             }
 
@@ -388,9 +432,9 @@ void mks_wifi_start_file_upload(ESP_PROTOC_FRAME *packet){
 
                DEBUG("Save last %d bytes from buffer (%d of %d) ",file_data_size,file_inc_size,file_size);
                res=f_write((FIL *)&upload_file,(uint8_t*)file_buff,file_data_size,&bytes_writen);
-               if(res){
+               if(res || bytes_writen != file_data_size){   // v3.4.7: here too
                   ERROR("Write err %d",res);
-                  fail_reason = 'W';
+                  fail_reason = res ? 'W' : 'N';
                   break;
                }
                file_size_writen+=bytes_writen;
@@ -486,9 +530,11 @@ void mks_wifi_start_file_upload(ESP_PROTOC_FRAME *packet){
          mks_end_transmit();
          #endif
          qqs_wdiag.up_reason = (fail_reason == 'T' && dma_timeout) ? 'Z' : fail_reason;
-         // v3.4.5: back to 2 Mbps until the next power-up. v3.4.6: not when the sender stopped ('A', or a timeout after good packets)
-         if (qqs_wdiag.up_hs && fail_reason != 'A' && !(fail_reason == 'T' && pk_count)) qqs_wdiag.hs_bad = 1;
-         {
+         // v3.4.5: back to 2 Mbps until the next power-up. v3.4.6: not when the sender stopped ('A', or a timeout after good
+         // packets). v3.4.7: only for what a bad line can do; the card (full, write error, naming) is no reason
+         if (qqs_wdiag.up_hs && (fail_reason == 'H' || fail_reason == 'S' || fail_reason == 'E' || (fail_reason == 'T' && !pk_count))) qqs_wdiag.hs_bad = 1;
+         if (fail_reason == 'N') qqs::upload_no_room(false);
+         else {
            char m[52];
            sprintf(m, "Upload failed %c%s pk%lu %lu/%luKB", qqs_wdiag.up_reason, qqs_wdiag.up_hs ? " 4M" : "", (unsigned long)pk_count,
                    (unsigned long)(file_inc_size / 1024), (unsigned long)(file_size / 1024));
@@ -498,7 +544,7 @@ void mks_wifi_start_file_upload(ESP_PROTOC_FRAME *packet){
          TERN_(USE_WATCHDOG, wd_reset());
          mks_wifi_sd_deinit();
          DEBUG("Remount SD");
-         if (ended) esp_word('E');
+         if (ended) esp_word(fail_reason == 'N' ? 'N' : 'E');
 
          BUZZ(436,392);
          BUZZ(109,0);

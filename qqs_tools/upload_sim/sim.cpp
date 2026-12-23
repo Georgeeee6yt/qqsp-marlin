@@ -26,11 +26,16 @@ static void toBoard(uint8_t c){ bool ok=same(bBaud,mBaud); if(dmaOn&&mBaud>20000
 // ---------- SD ----------
 typedef unsigned UINT; typedef int FRESULT; enum{FR_OK=0,FR_DISK_ERR=1,FR_NO_FILE=4,FR_EXIST=8,FR_LOCKED=9}; enum{FA_CREATE_ALWAYS=8,FA_WRITE=2};
 static std::map<string,string> sd; static long sdFree=1L<<40; static bool closeErr=false,renErr=false; static int mountErr=0; static long writeErrAt=-1; static uint32_t sdWriteUs=3000;
-struct FIL{string n;}; struct FATFS{}; static FATFS FATFS_Obj; static FRESULT res;
+typedef uint32_t DWORD; typedef uint32_t LBA_t; enum{FS_FAT16=2,FS_FAT32=3}; enum{RES_OK=0};
+// a 4 GB card, 32 KB clusters. What the card says is free (FSInfo): right, missing, too low (0) or too high
+struct FIL{string n;}; struct FATFS{ uint8_t fs_type=FS_FAT32,pdrv=0,fsi_flag=0; uint16_t csize=64; DWORD n_fatent=122074,free_clst=0,fatbase=100; }; static FATFS FATFS_Obj; static FRESULT res;
+enum{I_RIGHT,I_NONE,I_LOW,I_HIGH}; static int fsinfo=I_RIGHT; static uint32_t scanUs=300; static int scans=0;
+static DWORD freeClus(){ long f=sdFree/32768; return f>122072?122072:f; }
 static string nm(const char*p){ string s(p); return s.rfind("0:/",0)==0?s.substr(3):s; }
-static FRESULT f_mount(FATFS*,const char*,int){return FR_OK;}
+static FRESULT f_mount(FATFS*,const char*,int){ FATFS_Obj.free_clst= fsinfo==I_NONE?0xFFFFFFFF: fsinfo==I_LOW?0: fsinfo==I_HIGH?122072: freeClus(); return FR_OK;}
 static FRESULT f_open(FIL*f,const char*n,int){ f->n=nm(n); sd[f->n]=""; return FR_OK; }
 static void bspend(uint64_t us);
+static int disk_read(uint8_t,uint8_t*b,uint32_t s,uint32_t n){ scans++; bspend(scanUs*n); uint32_t*e=(uint32_t*)b; for(uint32_t i=0;i<n*128;i++){ uint32_t c=(s-FATFS_Obj.fatbase)*128+i; e[i]= c>=FATFS_Obj.n_fatent-freeClus()?0xF0000000:0x0FFFFFFF; } return RES_OK; }
 static FRESULT f_write(FIL*f,const uint8_t*d,UINT n,UINT*w){ bspend(sdWriteUs); if(writeErrAt>=0&&(long)sd[f->n].size()>=writeErrAt){*w=0;return FR_DISK_ERR;} UINT k=n; if((long)k>sdFree) k=sdFree; sdFree-=k; sd[f->n].append((const char*)d,k); *w=k; return FR_OK; }
 static bool syncErr=false; static int syncs=0; static FRESULT f_sync(FIL*){ syncs++; bspend(sdWriteUs*4); return syncErr?FR_DISK_ERR:FR_OK; }
 static FRESULT f_close(FIL*){ return closeErr?FR_DISK_ERR:FR_OK; }
@@ -67,7 +72,7 @@ static void delay(int ms){ bspend(ms*1000ull);} static void safe_delay(int ms){d
 struct{ int b=60,e=0,off=0; int degTargetBed(){return b;} int degTargetHotend(int){return e;} void setTargetBed(int v){b=v;} void setTargetHotend(int v,int){e=v;} void disable_all_heaters(){b=e=0;off++;} void qqs_tr_reset(){} void task(){} } thermalManager;
 struct{ string last; void set_status(const char*s,bool){last=s; if(trace)printf("      [%7.2fs] LCD: %s\n",T/1e6,s);} void update(){} } ui;
 struct{ bool open=false,ok=true; void release(){ok=false;} void mount(){bspend(600000); if(mountErr>0) mountErr--; else ok=true;} bool isMounted(){return ok;} bool isFileOpen(){return open;} } card;
-} namespace qqs{ static bool cal_active=false; } namespace board {
+} namespace qqs{ static bool cal_active=false; static int noRoom=0; static void upload_no_room(const bool early){ noRoom=early?1:2; } } namespace board {
 struct CardReader{ static bool p; static bool isPrinting(){return p;} }; bool CardReader::p=false;
 static bool paused=false,moving=false,qqs_wifi_idle_ctx=false; static bool printJobOngoing(){return CardReader::p;} static bool printingIsPaused(){return paused;} struct{bool has_blocks_queued(){return moving;}} planner;
 static void BUZZ(int ms,int){ bspend(ms*1000ull);} 
@@ -82,7 +87,7 @@ static void mks_wifi_hw_restore(){} static void mks_wifi_disable_dma(){ dmaOn=fa
 volatile uint8_t *buff; volatile uint8_t buffer_ready,dma_stopped; volatile uint8_t *dma_buff[2]; volatile uint8_t dma_buff_index;
 static void irq(){ if(buffer_ready>0){ io4=true; dma_stopped=1; } buff=dma_buff[dma_buff_index]; dma_buff_index=dma_buff_index?0:1; ++buffer_ready; }
 static void feed(uint8_t c){ dma_buff[dma_buff_index][dpos++]=c; if(dpos==1024){dpos=0; irq();} }
-static bool pollH=true;
+static bool pollH=true; static int hsLevel=2;
 static void run(){ static uint8_t pk[1100]; unsigned n=0; WRITE(MKS_WIFI_IO4,0);
   for(;;){ bspend(100); while(!bRx.empty()){ uint8_t c=bRx.front(); bRx.pop_front(); if(n==0&&c!=0xA5) continue; pk[n++]=c; if(n==2&&c>9){n=0;continue;} if(n>=4){ unsigned l=pk[2]|pk[3]<<8; if(l>1024){n=0;continue;} if(n==l+5){ n=0; if(pk[l+4]!=0xFC) continue; if(pk[1]==2){ ESP_PROTOC_FRAME f{2,(uint16_t)l,pk+4}; board_gate(&f); if(trace) printf("      [%7.2fs] board: upload ended '%c' pk%u\n",T/1e6,qqs_wdiag.up_reason?qqs_wdiag.up_reason:'-',qqs_wdiag.up_pk);} } } } } }
 }
@@ -143,25 +148,38 @@ static void up(const char*n,const string&d,size_t stop=~0ull,bool conn=true){ fn
 static void entry(){ script(); setcontext(&cMain); }
 }
 static string gen(size_t n){ string s; uint32_t x=n; while(s.size()<n){ x=x*1103515245+12345; char b[40]; sprintf(b,"G1 X%u.%u E%u\n",(x>>16)%200,(x>>8)%1000,x%97); s+=b; } s.resize(n); return s; }
-static int fails=0;
+static int fails=0; static void ck(const char*w,bool ok){ if(!ok){ fails++; printf("      BAD: %s\n",w); } }
 static void show(const char*what,const string&want,const char*name){ auto it=sd.find(name); string f= it==sd.end()?"no file": it->second==want?"file OK":"FILE WRONG("+std::to_string(it->second.size())+"/"+std::to_string(want.size())+")"; string extra; for(auto&p:sd) if(p.first!=name) extra+=" +"+p.first;
-  bool okweb=mod::code==200, okfile=it!=sd.end()&&it->second==want; printf("%-46s web=%d %-22s %s%s bed=%d%s\n",what,mod::code,mod::reply.c_str(),f.c_str(),extra.c_str(),board::thermalManager.b, okweb&&!okfile?"   <-- FALSE SUCCESS":""); }
-static void run(std::function<void()> f){ T=0; bRx.clear(); mRx.clear(); sd.clear(); sdFree=1L<<40; closeErr=renErr=syncErr=false; syncs=0; mountErr=0; qqs::cal_active=false; board::card.ok=true; writeErrAt=-1; dropAt=corruptLenAt=sentBytes=0; io4=true; espRst=false; resets=0; dmaOn=false; bBaud=mBaud=115200; memset(&board::qqs_wdiag,0,sizeof(board::qqs_wdiag)); board::qqs_wdiag.hs_req=board::pollH; board::dma_stopped=0; board::thermalManager.b=60; board::CardReader::p=board::paused=board::moving=board::qqs_wifi_idle_ctx=board::card.open=false;
+  bool okweb=mod::code==200, okfile=it!=sd.end()&&it->second==want; printf("%-46s web=%d %-22s %s%s bed=%d%s\n",what,mod::code,mod::reply.c_str(),f.c_str(),extra.c_str(),board::thermalManager.b, okweb&&!okfile?"   <-- FALSE SUCCESS":""); ck("false success",!okweb||okfile); ck("heaters back",board::thermalManager.b==60); }
+static void run(std::function<void()> f){ T=0; bRx.clear(); mRx.clear(); sd.clear(); sdFree=1L<<40; closeErr=renErr=syncErr=false; syncs=0; mountErr=0; fsinfo=I_RIGHT; scanUs=300; scans=0; qqs::noRoom=0; qqs::cal_active=false; board::card.ok=true; writeErrAt=-1; dropAt=corruptLenAt=sentBytes=0; io4=true; espRst=false; resets=0; dmaOn=false; bBaud=mBaud=115200; memset(&board::qqs_wdiag,0,sizeof(board::qqs_wdiag)); board::qqs_wdiag.hs_req=board::pollH?board::hsLevel:0; board::dma_stopped=0; board::thermalManager.b=60; board::CardReader::p=board::paused=board::moving=board::qqs_wifi_idle_ctx=board::card.open=false;
   mod::transfer_state=mod::TRANSFER_IDLE; mod::transfer_file_flag=mod::rcv_end_flag=false; mod::qqsFast=false; mod::qqsBoardNew=true; mod::uart_send_size=0; mod::stallTail=0; mod::kbs=200; mod::cl.up=true; mod::script=f;
   getcontext(&cB); cB.uc_stack.ss_sp=stB; cB.uc_stack.ss_size=sizeof stB; cB.uc_link=0; makecontext(&cB,(void(*)())board::run,0); getcontext(&cM); cM.uc_stack.ss_sp=stM; cM.uc_stack.ss_size=sizeof stM; cM.uc_link=0; makecontext(&cM,(void(*)())mod::entry,0); cur=2; swapcontext(&cMain,&cM); }
 int main(int c,char**v){ trace=c>1&&v[1][0]=='t'; if(getenv("OLDMOD")) board::pollH=false; setvbuf(stdout,0,_IONBF,0);
-  using namespace mod; const string A=gen(300000);
+  using namespace mod; const string A=gen(300000); if(getenv("H1")) board::hsLevel=1; const bool h2=board::pollH&&board::hsLevel==2;
+  auto bad4=[&]{ return board::qqs_wdiag.hs_bad!=0; };
+  if(h2){
+  run([&]{ sd["a.gcode"]="old"; sdFree=200000; up("a.gcode",A); show("T17a not enough room",A,"a.gcode"); ck("507",code==507); ck("said on the screen",qqs::noRoom==1); ck("old file untouched",sd["a.gcode"]=="old"&&sd.size()==1); ck("quick",tReply<5000000); ck("still 4 Mbps",!bad4()); sdFree=1L<<40; up("a.gcode",A); show("T17a' room made, again",A,"a.gcode"); ck("200",code==200); });
+  run([&]{ fsinfo=I_LOW; up("a.gcode",A); show("T17b card's own count wrongly says full",A,"a.gcode"); ck("200",code==200); ck("counted",scans>0); });
+  run([&]{ fsinfo=I_NONE; up("a.gcode",A); show("T17c no count on the card, room",A,"a.gcode"); ck("200",code==200); });
+  run([&]{ fsinfo=I_NONE; sdFree=200000; up("a.gcode",A); show("T17d no count on the card, no room",A,"a.gcode"); ck("507",code==507); });
+  run([&]{ fsinfo=I_NONE; scanUs=4500; up("a.gcode",A); show("T17e counting takes 4.3 s",A,"a.gcode"); ck("200",code==200); });
+  run([&]{ fsinfo=I_NONE; scanUs=9000; up("a.gcode",A); show("T17f counting too slow: given up, sent anyway",A,"a.gcode"); ck("200",code==200); });
+  run([&]{ up("a.gcode",A); ck("no counting when the card says yes",scans==0); ck("one folder entry write",syncs==1); });
+  { int n=0,b=0; for(long f=280000;f<400000;f+=4096) run([&,f]{ sdFree=f; up("a.gcode",A); n++; bool ok=sd.count("a.gcode")&&sd["a.gcode"]==A; if(ok!=(code==200)||(!ok&&code!=507)) b++; }); printf("%-46s %d of %d bad\n","T17g room around the file's size",b,n); ck("T17g",!b); }
+  }
+  run([&]{ fsinfo=I_HIGH; sdFree=100000; up("a.gcode",A); show("T18a full half way (card's count too high)",A,"a.gcode"); ck("not saved",code!=200); ck("reason N, on the screen",board::qqs_wdiag.up_reason=='N'&&qqs::noRoom==2); ck("still 4 Mbps",!bad4()); sdFree=1L<<40; up("b.gcode",A); show("T18b next one",A,"b.gcode"); ck("200",code==200); });
+  run([&]{ fsinfo=I_HIGH; sdFree=300000-100; up("a.gcode",A); show("T18c full in the last block",A,"a.gcode"); ck("reason N",board::qqs_wdiag.up_reason=='N'); ck(board::pollH?"507":"no 200",board::pollH?code==507:code!=200); ck("still 4 Mbps",!bad4()); });
   run([&]{ up("a.gcode",A); show("T01 normal 300 KB",A,"a.gcode"); });
-  { int bad=0,n=0,fs=0; for(size_t s: {1,500,1014,1015,1016,1500,2029,2030,2031,3045,4095,4096,5000,6144,7105,20300}) run([&,s]{ string d=gen(s); up("s.gcode",d); n++; bool ok=sd.count("s.gcode")&&sd["s.gcode"]==d; if(!ok||code!=200) {bad++; printf("   size %zu: web %d %s\n",s,code,ok?"file OK":"no file");} if(!ok&&code==200) fs++; }); printf("%-46s %d of %d bad, %d false success\n","T02 sizes 1 B .. 20 KB around packet edges",bad,n,fs); }
-  { int bad=0,n=0,fs=0; for(int tail=100;tail<=2500;tail+=200) run([&,tail]{ string d=gen(60000+tail*3); stallTail=tail; up("t.gcode",d); n++; bool ok=sd.count("t.gcode")&&sd["t.gcode"]==d; if(!ok||code!=200) bad++; if(!ok&&code==200) fs++; }); printf("%-46s %d of %d bad, %d false success\n","T02b Wi-Fi pauses 5 s before the last bytes",bad,n,fs); }
+  { int bad=0,n=0,fs=0; for(size_t s: {0,1,500,1014,1015,1016,1500,2029,2030,2031,3045,4095,4096,5000,6144,7105,20300}) run([&,s]{ string d=gen(s); up("s.gcode",d); n++; bool ok=sd.count("s.gcode")&&sd["s.gcode"]==d; if(!ok||code!=200) {bad++; printf("   size %zu: web %d %s\n",s,code,ok?"file OK":"no file");} if(!ok&&code==200) fs++; }); printf("%-46s %d of %d bad, %d false success\n","T02 sizes 0 B .. 20 KB around packet edges",bad,n,fs); ck("T02",!bad); }
+  { int bad=0,n=0,fs=0; for(int tail=100;tail<=2500;tail+=200) run([&,tail]{ string d=gen(60000+tail*3); stallTail=tail; up("t.gcode",d); n++; bool ok=sd.count("t.gcode")&&sd["t.gcode"]==d; if(!ok||code!=200) bad++; if(!ok&&code==200) fs++; }); printf("%-46s %d of %d bad, %d false success\n","T02b Wi-Fi pauses 5 s before the last bytes",bad,n,fs); ck("T02b",!bad); }
   run([&]{ up("a.gcode",A,150000); show("T03a phone asleep half way",A,"a.gcode"); up("a.gcode",A); show("T03b second upload right after",A,"a.gcode"); });
   run([&]{ up("a.gcode",A,150000,false); show("T03c page closed half way",A,"a.gcode"); up("a.gcode",A); show("T03d second upload right after",A,"a.gcode"); });
   run([&]{ sdFree=100000; up("a.gcode",A); show("T04a card full",A,"a.gcode"); });
-  run([&]{ writeErrAt=100000; up("a.gcode",A); show("T04b write error",A,"a.gcode"); });
+  run([&]{ writeErrAt=100000; up("a.gcode",A); show("T04b write error",A,"a.gcode"); ck("a card error does not lower the speed",!bad4()); });
   run([&]{ closeErr=true; up("a.gcode",A); show("T04c error when closing the file",A,"a.gcode"); });
   run([&]{ sd["a.gcode"]="old"; renErr=true; up("a.gcode",A); show("T04d error when renaming",A,"a.gcode"); if(sd["UPLOAD.TMP"]!=A) printf("      the complete UPLOAD.TMP is gone!\n"); });
   run([&]{ syncErr=true; up("a.gcode",A); show("T04g error when writing the folder entry",A,"a.gcode"); });
-  run([&]{ sdWriteUs=60000; up("a.gcode",A); show("T04h slow card: one folder entry write",A,"a.gcode"); if(syncs>1) printf("      %d of them!\n",syncs); sdWriteUs=3000; });
+  run([&]{ sdWriteUs=60000; up("a.gcode",A); show("T04h slow card: one folder entry write",A,"a.gcode"); ck("one folder entry write",syncs==1); ck("200",mod::code==200); sdWriteUs=3000; });
   run([&]{ mountErr=1; up("a.gcode",A); show("T04e card mounts at the second try",A,"a.gcode"); });
   run([&]{ mountErr=9; up("a.gcode",A); show("T04f card does not mount again",A,"a.gcode"); if(mod::code==200) printf("      said saved without a usable card!\n"); });
   run([&]{ string old="old"; sd["a.gcode"]=old; up("a.gcode",A,150000); show("T05a same name, cut off (old must stay)",old,"a.gcode"); });
@@ -169,9 +187,10 @@ int main(int c,char**v){ trace=c>1&&v[1][0]=='t'; if(getenv("OLDMOD")) board::po
   for(int k=0;k<5;k++) run([&,k]{ (k==4?qqs::cal_active:k==0?board::CardReader::p:k==1?board::paused:k==2?board::moving:board::qqs_wifi_idle_ctx)=true; board::thermalManager.off=0; up("a.gcode",A); const char*w[]={"T06a board printing (module thinks idle)","T06b board paused","T06c board moving","T06d board in a heat wait","T06e paper calibration on the board"}; show(w[k],A,"a.gcode"); if(board::thermalManager.off) printf("      heaters were switched off, SD taken away!\n"); });
   run([&]{ board::card.open=true; io4=true; qqs_io4_hold=true; up("a.gcode",A); qqs_io4_hold=false; board::card.open=false; int c0=board::qqs_wdiag.up_count; guarded([]{ idle(15); }); printf("%-46s web=%d, late uploads started by the board: %d\n","T16 board not ready, then ready again",code,board::qqs_wdiag.up_count-c0); });
   run([&]{ string n(96-6,'x'); n+=".gcode"; up(n.c_str(),A); show("T07a name of 96 bytes",A,n.c_str()); });
-  run([&]{ dropAt=100500; up("a.gcode",A); show("T13 one byte lost on the line",A,"a.gcode"); up("a.gcode",A); show("T13b next upload",A,"a.gcode"); });
+  run([&]{ dropAt=100500; up("a.gcode",A); show("T13 one byte lost on the line",A,"a.gcode"); ck("a line error lowers the speed",!board::pollH||bad4()); up("a.gcode",A); show("T13b next upload",A,"a.gcode"); });
   run([&]{ corruptLenAt=1024*40+3; up("a.gcode",A); show("T14 damaged length field",A,"a.gcode"); });
   run([&]{ sdWriteUs=60000; up("a.gcode",A); show("T15 slow card (60 ms a write)",A,"a.gcode"); sdWriteUs=3000; });
-  { int bad=0,n=0,fs=0; for(size_t st=3000;st<300000;st+=9973) run([&,st]{ up("a.gcode",A,st); up("a.gcode",A); n++; bool ok=sd["a.gcode"]==A; if(!ok||code!=200)bad++; if(!ok&&code==200)fs++; }); printf("%-46s %d of %d bad, %d false success\n","T03e cut off anywhere, then again at once",bad,n,fs); }
+  { int bad=0,n=0,fs=0; for(size_t st=3000;st<300000;st+=9973) run([&,st]{ up("a.gcode",A,st); up("a.gcode",A); n++; bool ok=sd["a.gcode"]==A; if(!ok||code!=200)bad++; if(!ok&&code==200)fs++; }); printf("%-46s %d of %d bad, %d false success\n","T03e cut off anywhere, then again at once",bad,n,fs); ck("T03e",!bad); }
   board::pollH=false; run([&]{ qqsBoardNew=false; up("a.gcode",A); show("T09 board does not know the module's speed",A,"a.gcode"); }); board::pollH=true;
+  puts(fails?"FAIL":"all OK"); return fails!=0;
 }
