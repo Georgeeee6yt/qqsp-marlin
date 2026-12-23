@@ -19,7 +19,7 @@ struct qqs_wifi_diag_t {
   uint32_t up_size, up_recv, up_written, up_pk;
   char up_reason;            // 'O' ok, 'T' timeout (nothing / no more data), 'H' bad head, 'S' sector skip,
                              // 'W' SD write error, 'E' DMA error, 'Z' finished but sizes differ, 'M' mount, 'F' open,
-                             // 'A' aborted by the module (v3.4.6: the browser went away)
+                             // 'A' aborted by the module (v3.4.6: the browser went away), 'C' closing / naming the file
   uint16_t up_cndtr;         // DMA bytes still expected in the current 1 KB packet when it ended (1024 = nothing came)
   uint16_t up_sr;            // USART1 status at the end (FE 0x02 / NE 0x04 / ORE 0x08 = baud or noise trouble)
   uint8_t up_first[8];       // first 8 bytes of the first packet (or of the partial buffer if none completed)

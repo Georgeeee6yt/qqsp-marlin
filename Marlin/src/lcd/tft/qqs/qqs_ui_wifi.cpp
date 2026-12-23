@@ -179,7 +179,7 @@ namespace qqs {
       case 'A': case 'T': why = d.up_pk ? TR("中途沒資料了（逾時）", "Data stopped (timeout)") : TR("完全沒收到資料（逾時）", "No data at all (timeout)"); break;
       case 'H': why = TR("封包開頭錯（速率／雜訊）", "Bad packet start (baud/noise)"); break;
       case 'S': why = TR("封包跳號（漏收）", "Packet skipped (lost)"); break;
-      case 'W': why = TR("寫 SD 失敗", "SD write failed"); break;
+      case 'C': case 'W': why = TR("寫 SD 失敗", "SD write failed"); break;
       case 'E': why = TR("DMA 錯誤", "DMA error"); break;
       case 'Z': why = TR("收完但大小不符", "Size mismatch"); break;
       case 'M': why = TR("SD 掛載失敗", "SD mount failed"); break;

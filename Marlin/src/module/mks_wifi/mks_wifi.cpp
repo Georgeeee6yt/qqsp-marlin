@@ -8,6 +8,7 @@
 #include "../../lcd/tft/qqs/qqs_wifi_diag.h"
 #include "qqs_espflash.h"
 #include "qqs_wifi_web.h"
+#include "../planner.h"
 
 qqs_wifi_diag_t qqs_wdiag;
 qqs_wifi_net_t qqs_wnet;
@@ -113,6 +114,7 @@ static uint8_t show_ip_once = 0;   // [QQS] file scope: mks_wifi_init() (also af
 
 void mks_wifi_init(void){
 	show_ip_once = 0;
+	qqs_wdiag.hs_req = 0;   // v3.4.6 (GPT R1 F06): also after flashing the module, maybe with a version without 4 Mbps
 
 	SERIAL_ECHO_MSG("Init MKS WIFI");	
     DEBUG("Init MKS WIFI");
@@ -464,16 +466,13 @@ void mks_wifi_parse_packet(ESP_PROTOC_FRAME *packet){
 				DEBUG("[FILE_FIRST]");
 				//Передача файла останавливает все процессы, 
 				//поэтому печать в этот момент не возможна.
-				if (qqs_wifi_idle_ctx) {
-					DEBUG("upload during a heat wait ignored");   // QQS-Pro: read from idle(): never start an upload there
-				}else if (!CardReader::isPrinting()){
+				// v3.4.6 (GPT R1 F02): the module's idea of "idle" can be seconds old. Refused here: a heat wait (read
+				// from idle()), a print running or paused (its file is open on the card), moves still queued. Before,
+				// a paused print got through and a running one left the module in reset until power-off.
+				if (qqs_wifi_idle_ctx || printJobOngoing() || printingIsPaused() || card.isFileOpen() || planner.has_blocks_queued())
+					mks_wifi_refuse_upload('B');
+				else
 					mks_wifi_start_file_upload(packet);
-				}else{
-					//Попытка запустить передачу файла во время печати
-					//Отключение модуля wifi
-					DEBUG("Shutdown wifi");
-					WRITE(MKS_WIFI_IO_RST, LOW);
-				}
 			break;
 		case ESP_TYPE_FILE_FRAGMENT:
 				DEBUG("[FILE_FRAGMENT]");

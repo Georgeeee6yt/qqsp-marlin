@@ -126,6 +126,23 @@ static void esp_restart() {
    WRITE(MKS_WIFI_IO_RST, HIGH);
 }
 
+// v3.4.5: words to a QQS1.12+ module (it polls with "M2012 H"), raw at 115200: "QQSU4" / "QQSU2" = this upload's
+// speed. v3.4.6 (GPT R1 F01, F02): "QQSUA" = a result will follow; "QQSUK" = saved on the card and the card is
+// mounted again, "QQSUE" = not saved, "QQSUB" = busy, not started.
+static void esp_word(const char c) {
+   if (!qqs_wdiag.hs_req) return;
+   char b[] = "QQSU?\n";
+   b[4] = c;
+   MYSERIAL2.write(b);
+   MYSERIAL2.flush();
+}
+
+void mks_wifi_refuse_upload(const char c) {
+   if (qqs_wdiag.hs_req) esp_word(c); else esp_restart();   // an older module would send the whole file regardless
+}
+
+#define UPLOAD_TMP "0:/UPLOAD.TMP"   // v3.4.6 (GPT R1 F04): renamed once complete; a cut-off upload leaves nothing printable
+
 // QQS-Pro: the upload turns both heaters off; every way out (also the early ones) gives them back and
 // lets the module send again. Before v3.2.20 a failed mount / open left the heaters at 0 and IO4 high.
 static void upload_leave(const int16_t bed, const int16_t e0) {
@@ -141,7 +158,6 @@ static void upload_leave(const int16_t bed, const int16_t e0) {
 }
 
 void mks_wifi_start_file_upload(ESP_PROTOC_FRAME *packet){
-	char str[100];
    UINT bytes_writen=0;
 	uint32_t file_size, file_inc_size, file_size_writen;
 
@@ -156,15 +172,20 @@ void mks_wifi_start_file_upload(ESP_PROTOC_FRAME *packet){
    uint8_t *data_packet;
    char file_name[100];
 
+   // v3.4.6 (GPT R1 F03): "0:/" + name + NUL has to fit; checked before anything is touched
+   if (packet->dataLen < 6 || packet->dataLen - 5 > sizeof(file_name) - 4) {
+      ui.set_status((const char *)"File name too long",true);
+      mks_wifi_refuse_upload('E');
+      return;
+   }
+
    WRITE(MKS_WIFI_IO4, HIGH); //Остановить передачу от ESP
 
    // v3.4.5: this upload's speed, decided here and told to the module (qqs_wifi_diag.h). Still at 115200;
    // flush() returns once the bytes are out, long before the port is reset for the transfer below.
    qqs_wdiag.up_hs = qqs_wdiag.hs_req && !qqs_wdiag.hs_bad;
-   if (qqs_wdiag.hs_req) {
-     MYSERIAL2.write(qqs_wdiag.up_hs ? "QQSU4\n" : "QQSU2\n");
-     MYSERIAL2.flush();
-   }
+   esp_word('A');
+   esp_word(qqs_wdiag.up_hs ? '4' : '2');
 
    dma_buff[0] = file_buff+FILE_BUFFER_SIZE;
    dma_buff[1] = file_buff+FILE_BUFFER_SIZE+ESP_PACKET_SIZE;
@@ -198,6 +219,7 @@ void mks_wifi_start_file_upload(ESP_PROTOC_FRAME *packet){
    qqs_wdiag.up_reason = '?'; qqs_wdiag.up_cndtr = 0; qqs_wdiag.up_sr = 0; qqs_wdiag.up_io4 = 0;
    memset(qqs_wdiag.up_first, 0, sizeof(qqs_wdiag.up_first));
    char fail_reason = 'T';
+   bool ended = false;           // the module sent its last packet (and is back at 115200)
    uint32_t pk_count = 0;
    
    //Отмонтировать SD от Marlin, Монтировать FATFs 
@@ -214,7 +236,7 @@ void mks_wifi_start_file_upload(ESP_PROTOC_FRAME *packet){
    
    DEBUG("Open file");
    //открыть файл для записи
-   res=f_open((FIL *)&upload_file,file_name,FA_CREATE_ALWAYS | FA_WRITE);
+   res=f_open((FIL *)&upload_file,UPLOAD_TMP,FA_CREATE_ALWAYS | FA_WRITE);
    if(res){
       qqs_wdiag.up_reason = 'F';
       ERROR("File open error %d",res);
@@ -294,9 +316,21 @@ void mks_wifi_start_file_upload(ESP_PROTOC_FRAME *packet){
             break;
          }
 
+         // v3.4.6 (GPT R1 F05): the whole packet is checked before its length is used, and every number must be
+         // the next one (a repeated or older packet passed before). Read now: a third packet can reuse this buffer
+         // while the card is being written.
+         data_size = (*(data_packet+3) << 8) | *(data_packet+2);
+         if(*(data_packet+1) != ESP_TYPE_FILE_FRAGMENT || data_size < 4 || data_size > ESP_PACKET_SIZE - 5
+            || *(data_packet+4+data_size) != ESP_PROTOC_TAIL){
+            fail_reason = 'H';
+            break;
+         }
+         data_size -= 4; //4 байта с номером сегмента и флагами
+         bool last_packet = *(data_packet+7) == 0x80;
+
          in_sector = (*(data_packet+5) << 8) | *(data_packet+4);
          
-         if((in_sector - last_sector) > 1){
+         if(in_sector != uint16_t(pk_count - 1)){
             ERROR("IN Sec: %d Prev sec: %d",in_sector,last_sector);
             fail_reason = 'S';
             dma_stopped = 2;
@@ -304,9 +338,6 @@ void mks_wifi_start_file_upload(ESP_PROTOC_FRAME *packet){
          }else{
             last_sector=in_sector;
          }
-
-         data_size = (*(data_packet+3) << 8) | *(data_packet+2);
-         data_size -= 4; //4 байта с номером сегмента и флагами
 
          memcpy((uint8_t *)file_buff+file_data_size,(uint8_t*)(data_packet+8),data_size);
          file_data_size+=data_size;
@@ -320,7 +351,7 @@ void mks_wifi_start_file_upload(ESP_PROTOC_FRAME *packet){
             DEBUG("%d [%d]Save %d bytes (%d of %d) ",buffer_ready,in_sector,data_to_write,file_inc_size,file_size);
             
             res=f_write((FIL *)&upload_file,(uint8_t*)file_buff,data_to_write,&bytes_writen);
-            if(res){
+            if(res || bytes_writen != data_to_write){   // v3.4.6: fewer bytes = the card is full
                ERROR("Write err %d",res);
                fail_reason = 'W';
                break;
@@ -335,11 +366,12 @@ void mks_wifi_start_file_upload(ESP_PROTOC_FRAME *packet){
          if(in_sector == 0){
             if(data_size == file_size){
                DEBUG("1-packet file");
-               *(data_packet+7) = 0x80;
+               last_packet = true;
             }
          }
 
-         if(*(data_packet+7) == 0x80){ //Последний пакет с данными
+         if(last_packet){ //Последний пакет с данными
+            ended = true;
             WRITE(MKS_WIFI_IO4, HIGH); //Остановить передачу от ESP
             DEBUG("Last packet");
 
@@ -359,9 +391,10 @@ void mks_wifi_start_file_upload(ESP_PROTOC_FRAME *packet){
             break;
          }
 
-         if(buffer_ready > 0){
-            --buffer_ready;
-         };
+         // v3.4.6: the DMA interrupt counts up; one landing inside the count down got lost, and its packet with it
+         __disable_irq();
+         if(buffer_ready > 0) --buffer_ready;
+         __enable_irq();
 
          if((buffer_ready == 0) && (dma_stopped == 1)){
                DEBUG("Start");
@@ -391,8 +424,8 @@ void mks_wifi_start_file_upload(ESP_PROTOC_FRAME *packet){
 
    mks_wifi_hw_restore();   
    
-   if((dma_timeout == 0) || (dma_stopped == 2) || fail_reason == 'H' || fail_reason == 'W')
-      esp_restart();
+   // v3.4.6: not when it stopped by itself: after its last packet it hears the result word
+   if(!ended && fail_reason != 'A') esp_restart();
    
    //Выключить DMA
    mks_wifi_disable_dma();
@@ -401,16 +434,27 @@ void mks_wifi_start_file_upload(ESP_PROTOC_FRAME *packet){
    
    TERN_(USE_WATCHDOG, wd_reset());
    
-   f_close((FIL *)&upload_file);
+   res = f_close((FIL *)&upload_file);
    DEBUG("File closed");
+   // v3.4.6 (GPT R1 F04): the name appears on the card only once everything is written and closed; a file of that
+   // name stays untouched until then
+   bool saved = !res && file_size == file_inc_size && file_size == file_size_writen;
+   if (ended && res) fail_reason = 'C';
+   if (saved) {
+     f_unlink(file_name);
+     saved = f_rename(UPLOAD_TMP, file_name) == FR_OK;
+     if (!saved) fail_reason = 'C';
+   }
+   if (!saved) f_unlink(UPLOAD_TMP);
 
    qqs_wdiag.up_recv = file_inc_size;
    qqs_wdiag.up_written = file_size_writen;
-   if( (file_size == file_inc_size) && (file_size == file_size_writen) ){
+   if(saved){
          qqs_wdiag.up_reason = 'O';
          TERN_(USE_WATCHDOG, wd_reset());
          mks_wifi_sd_deinit();
          DEBUG("Remount SD");
+         esp_word('K');
 
          #if ENABLED(TFT_480x320) || ENABLED(TFT_480x320_SPI)
          mks_end_transmit();
@@ -441,20 +485,10 @@ void mks_wifi_start_file_upload(ESP_PROTOC_FRAME *packet){
            ui.set_status(m, true);
          }
          DEBUG("Upload failed! File size: %d; Recieve %d; SD write %d",file_size,file_inc_size,file_size_writen);
-         //Установить имя файла.
-         str[0]='0';
-         str[1]=':';
-         str[2]='/';
-
-         memcpy((uint8_t *)str+3,(uint8_t *)&packet->data[5],(packet->dataLen - 5));
-         str[packet->dataLen - 5 + 3] = 0; 
-
-         DEBUG("Rename file %s",file_name);
-         f_rename(file_name,"file_failed.gcode");
-
          TERN_(USE_WATCHDOG, wd_reset());
          mks_wifi_sd_deinit();
          DEBUG("Remount SD");
+         if (ended) esp_word('E');
 
          BUZZ(436,392);
          BUZZ(109,0);

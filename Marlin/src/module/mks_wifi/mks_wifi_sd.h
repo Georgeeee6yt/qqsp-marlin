@@ -25,6 +25,7 @@ void sd_delete_file(char *filename);
 uint8_t get_dos_filename(char *filename, char* dosfilename);
 
 void mks_wifi_start_file_upload(ESP_PROTOC_FRAME *packet);
+void mks_wifi_refuse_upload(const char c);
 
 #endif
 
