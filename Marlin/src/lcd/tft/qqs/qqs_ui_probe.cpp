@@ -127,7 +127,7 @@ namespace qqs {
 
   static void job_noback() { ui.set_status(TR("量測中不能離開", "Can't leave while probing")); redraw(); }
 
-  static void au_cancel() { pj.abort = true; ui.set_status(TR("取消中…", "Cancelling…")); }
+  static void au_cancel() { if (!pj.running) return; pj.abort = true; ui.set_status(TR("取消中…", "Cancelling…")); }
   static void gate_go()   { pj.answer = 1; }
   static void gate_stop() { pj.answer = 2; }
 
@@ -299,6 +299,13 @@ namespace qqs {
         ui.set_status(TR("已取消，已讀回存檔的值", "Cancelled, saved values reloaded"));
         if (pj.kind == 'M') { mesh_note(TR("已取消，已讀回存檔的值", "Cancelled, saved values reloaded")); if (me_for_dg) { me_for_dg = false; go_dg(); } else go_mesh(); }
         else go_probe();
+        return;
+      }
+      // v3.4.7 (GPT R4 F18): the same for the two that change nothing. !ok: a tap after the job had ended is no cancel
+      if (pj.abort && !pj.ok && (pj.kind == 'P' || pj.kind == 'R')) {
+        if (m48_ser) { m48_ser = false; SERIAL_ECHOLNPGM("M48 cancelled"); }
+        ui.set_status(TR("已取消", "Cancelled"));
+        go_probe();
         return;
       }
       switch (pj.kind) {

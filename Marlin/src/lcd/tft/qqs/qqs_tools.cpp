@@ -704,7 +704,7 @@ void qqs_M2007() {
     probe_off();
     gcode.process_subcommands_now(F("G28"));
     pj.stage = ProbeJob::AS_DONE;
-    pj_end(ok && pj.i == pj.n);
+    pj_end(ok && pj.i == pj.n && !pj.abort);
     return;
   }
 
@@ -722,13 +722,18 @@ void qqs_M2007() {
     pj.trig_z = pj.measured - probe.offset.z;
     probe_off();
     pj.stage = ProbeJob::AS_WORK;
-    const bool ok = !isnan(pj.measured);
+    // v3.4.7 (GPT R4 F18): Cancel counts to the last move (they run the UI); it used to go on to the paper step
+    bool ok = !isnan(pj.measured) && !pj.abort;
     if (ok) {
       do_blocking_move_to_z(_MAX(current_position.z, pj.trig_z), 10);
-      do_blocking_move_to_xy(0, 0, 80);
-      do_blocking_move_to_z(pj.trig_z, 5);
+      if (!pj.abort) do_blocking_move_to_xy(0, 0, 80);
+      if (!pj.abort) do_blocking_move_to_z(pj.trig_z, 5);
+      ok = !pj.abort;
     }
-    else cal_frame(false);   // v3.4.6 (GPT R2 F09): only the paper step needs the frame (soft endstops are off in it)
+    if (!ok) {
+      cal_frame(false);   // v3.4.6 (GPT R2 F09): only the paper step needs the frame (soft endstops are off in it)
+      if (pj.abort) { pj.stage = ProbeJob::AS_DONE; gcode.process_subcommands_now(F("G28")); }   // the probe is off by now
+    }
     pj_end(ok);
     return;
   }
