@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # v3.4.7: every picture drawn by the real canvas.cpp from the packed data and, by the old code, from the plain data
-# (git e429bc9 = v3.4.6), strip by strip like the screen, at clipped positions too. Must be the same pixels.
+# (git 41b8b3e = v3.4.6), strip by strip like the screen, at clipped positions too. Must be the same pixels.
 set -euo pipefail
-cd "$(dirname "$0")"; T=../../Marlin/src/lcd/tft; R=${1:-e429bc9}; O=$(mktemp -d)
+cd "$(dirname "$0")"; T=../../Marlin/src/lcd/tft; R=${1:-41b8b3e}; O=$(mktemp -d)
 python3 - "$T" "$R" "$O" <<'P'
 import sys,re,subprocess
 T,R,O=sys.argv[1:]

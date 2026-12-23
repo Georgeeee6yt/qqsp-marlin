@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # v3.4.7: the manual calibration solver (cal_solve, cut out of qqs_tools.cpp) with the old and the new towers():
-# same measurements in, answers compared.  towers_test.sh [old rev]   (default v3.4.6 = e429bc9, or a file)
+# same measurements in, answers compared.  towers_test.sh [old rev]   (default v3.4.6 = 41b8b3e, or a file)
 set -euo pipefail
-cd "$(dirname "$0")"; NEW=../../Marlin/src/lcd/tft/qqs/qqs_tools.cpp; O=$(mktemp -d); OLD=${1:-e429bc9}
+cd "$(dirname "$0")"; NEW=../../Marlin/src/lcd/tft/qqs/qqs_tools.cpp; O=$(mktemp -d); OLD=${1:-41b8b3e}
 if [ -f "$OLD" ]; then cp "$OLD" "$O/old.cpp"; else git show "$OLD:Marlin/src/lcd/tft/qqs/qqs_tools.cpp" > "$O/old.cpp"; fi
 python3 - "$O/old.cpp" "$NEW" "$O" <<'P'
 import sys
