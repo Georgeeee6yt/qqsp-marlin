@@ -4,6 +4,7 @@
 
 | 版本 | commit | 說明 |
 |---|---|---|
+| v3.4.6（測試） | [`fd1c5f1`](https://github.com/Georgeeee6yt/qqsp-marlin/commit/fd1c5f1d61b8a06104943fa29ea1dcb4bd5ffbf1) | Wi-Fi 傳檔失敗後會重啟模組，不再白傳整個檔；修正失敗一次後之後每次都失敗；手機中途離線不再退回 2 Mbps |
 | v3.4.5 | [`2bedabd`](https://github.com/Georgeeee6yt/qqsp-marlin/commit/2bedabd003715ea72c9cc8ddd4d42b6e8e67c6bc) | 預熱後 Wi-Fi 傳檔誤報 THERMAL RUNAWAY 修正；4 Mbps 傳檔（需模組 QQS1.12）；暫停換料；檔案清單新的在前；系統頁 RAM／重開原因（Release） |
 | v3.4.4 | [`a1acbec`](https://github.com/Georgeeee6yt/qqsp-marlin/commit/a1acbece32099493b5099eeea7b1632253920cee) | 歸零或移動中按「列印」會重新掛載 SD 卡導致重啟：改成顯示忙碌（Release） |
 | v3.4.3 | [`5759ae7`](https://github.com/Georgeeee6yt/qqsp-marlin/commit/5759ae7649f1b706de47dbe1bbbbe33d24900403) | 手動網格前清掉傳動診斷旗標（之前可能只量 25 點）（Release） |
