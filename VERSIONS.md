@@ -4,7 +4,7 @@
 
 | 版本 | commit | 說明 |
 |---|---|---|
-| v3.4.7（測試） | [`77b38b7`](https://github.com/Georgeeee6yt/qqsp-marlin/commit/77b38b7a4b9746a96539795c2486ce052de34320) | 瘦身約 18 KB；刪除 G-code 檔（印表機、網頁）；上傳前檢查 SD 卡空間、滿了會說明；上傳中斷電不再吃掉大塊 SD 空間；校準等人操作時不再自動鬆馬達；修正暫停停靠後噴頭還會凌空跑完最多 16 行動作、繼續後那幾行沒印到（v3.1 起就有）；GPT 審查 R4～R6 修正。網頁功能需模組 QQS1.12_261223e |
+| v3.4.7 | [`77b38b7`](https://github.com/Georgeeee6yt/qqsp-marlin/commit/77b38b7a4b9746a96539795c2486ce052de34320) | 瘦身約 18 KB；刪除 G-code 檔（印表機、網頁）；上傳前檢查 SD 卡空間、滿了會說明；上傳中斷電不再吃掉大塊 SD 空間；校準等人操作時不再自動鬆馬達；修正暫停停靠後噴頭還會凌空跑完最多 16 行動作、繼續後那幾行沒印到（v3.1 起就有）；GPT 審查 R4～R6 修正。網頁功能需模組 QQS1.12_261223e（Release） |
 | v3.4.6（測試） | [`41b8b3e`](https://github.com/Georgeeee6yt/qqsp-marlin/commit/41b8b3ee76c420c8572382d26b8e9d095a38a7fb) | Wi-Fi 上傳：主板確認存好才算成功、忙碌時拒收、斷線不留半成品（需模組 QQS1.12_261223c）；GPT 審查 R1～R3 修正：暫停續印、停靠高度、精靈存檔確認、傳動診斷、進退料長度 |
 | v3.4.5 | [`2bedabd`](https://github.com/Georgeeee6yt/qqsp-marlin/commit/2bedabd003715ea72c9cc8ddd4d42b6e8e67c6bc) | 預熱後 Wi-Fi 傳檔誤報 THERMAL RUNAWAY 修正；4 Mbps 傳檔（需模組 QQS1.12）；暫停換料；檔案清單新的在前；系統頁 RAM／重開原因（Release） |
 | v3.4.4 | [`a1acbec`](https://github.com/Georgeeee6yt/qqsp-marlin/commit/a1acbece32099493b5099eeea7b1632253920cee) | 歸零或移動中按「列印」會重新掛載 SD 卡導致重啟：改成顯示忙碌（Release） |

@@ -2,7 +2,7 @@
 
 給 **FLSUN QQ-S Pro**（Delta，HiSpeed 主板）的 Marlin 韌體：中英文觸控介面、原廠 MKS Wi-Fi 模組照常可用，校準、網格、檢測都在螢幕上完成，不用接電腦。
 
-- **目前版本：v3.4.5**　[下載（Releases）](https://github.com/Georgeeee6yt/qqsp-marlin/releases)
+- **目前版本：v3.4.7**　[下載（Releases）](https://github.com/Georgeeee6yt/qqsp-marlin/releases)
 - 各版本與 commit 的對照：[`VERSIONS.md`](VERSIONS.md)
 - English: see [English quick guide](#english-quick-guide) below.
 
@@ -35,7 +35,7 @@
 - 切片軟體上傳後直接開印
 - 在印表機上掃描網路、輸入密碼、開熱點
 - 從印表機備份或刷寫模組韌體，不用拆、不用 USB 轉序列
-- 搭配 [qqsp-mks-wifi](https://github.com/Georgeeee6yt/qqsp-mks-wifi) 的網頁：看列印狀態、選 SD 卡檔案列印、暫停／繼續／停止
+- 搭配 [qqsp-mks-wifi](https://github.com/Georgeeee6yt/qqsp-mks-wifi) 的網頁：看列印狀態、選 SD 卡檔案列印、刪除檔案、暫停／繼續／停止
 
 **其他**
 - 歸零方式跟原廠一樣（三塔一起上升、慢速再碰一次），開關不穩會指出是哪一塔
