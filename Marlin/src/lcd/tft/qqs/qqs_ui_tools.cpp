@@ -860,7 +860,8 @@ namespace qqs {
   static uint8_t pid_state = 0;     // 0 idle, 1 hotend running, 2 bed running, 3 done
   static millis_t pid_ms = 0;
   static bool pid_bed_last = false; // which one was tuned last (for the "done" highlight)
-  static bool pid_stopped = false;  // stopped by hand: no "save?" question
+  static bool pid_stopped = false;  // stopped by hand
+  static bool pid_new = false;      // v3.4.7: the last run ended with new values (applied)
   static bool pid_ask = false;      // the centred "save?" box is up
   static float pid_old[3];          // P, I, D before tuning: unchanged after M303 = it failed
 
@@ -961,13 +962,13 @@ namespace qqs {
     }
     #if ENABLED(PIDTEMP)
       const auto &hp = thermalManager.temp_hotend[0].pid;
-      text(6, 0, F_M, pid_state == 3 && !pid_bed_last ? C_OK : C_TEXT, C_BG, TR("噴頭", "Hotend"));
+      text(6, 0, F_M, pid_state == 3 && pid_new && !pid_bed_last ? C_OK : C_TEXT, C_BG, TR("噴頭", "Hotend"));
       sprintf_P(v, PSTR("P %s  I %s"), f2(a, hp.p()), f2(b, hp.i())); text(6, 22, F_S, C_MUTED, C_BG, v);
       sprintf_P(v, PSTR("D %s"), f2(c, hp.d()));                      text(6, 38, F_S, C_MUTED, C_BG, v);
     #endif
     #if ENABLED(PIDTEMPBED)
       const auto &bp = thermalManager.temp_bed.pid;
-      text(6, 60, F_M, pid_state == 3 && pid_bed_last ? C_OK : C_TEXT, C_BG, TR("熱床", "Bed"));
+      text(6, 60, F_M, pid_state == 3 && pid_new && pid_bed_last ? C_OK : C_TEXT, C_BG, TR("熱床", "Bed"));
       sprintf_P(v, PSTR("P %s  I %s"), f2(a, bp.p()), f2(b, bp.i())); text(6, 82, F_S, C_MUTED, C_BG, v);
       sprintf_P(v, PSTR("D %s"), f2(c, bp.d()));                      text(6, 98, F_S, C_MUTED, C_BG, v);
     #endif
@@ -980,7 +981,8 @@ namespace qqs {
     if (pid_busy() && ELAPSED(millis(), pid_ms + 2000) && queue_idle()) {
       pid_state = 3;
       float now[3]; pid_get(pid_bed_last, now);
-      pid_ask = !pid_stopped && (now[0] != pid_old[0] || now[1] != pid_old[1] || now[2] != pid_old[2]);
+      pid_new = now[0] != pid_old[0] || now[1] != pid_old[1] || now[2] != pid_old[2];   // M303 sets them only at its end
+      pid_ask = pid_new;
       #if HAS_SOUND
         BUZZ(500, 2400);
       #endif
@@ -997,7 +999,9 @@ namespace qqs {
     pid_panel();
     canvas(0, PL_Y, TFT_WIDTH, 176 - PL_Y, C_BG);
     if (busy)                text_c(0, 0, TFT_WIDTH, F_S, C_MUTED, C_BG, TR("加熱冷卻 8 次，完成自動套用。", "8 heat/cool cycles, then applied."));
-    else if (pid_state == 3) text_c(0, 0, TFT_WIDTH, F_S, C_OK, C_BG, TR("完成並套用，按「存檔」保留。", "Done, applied. Tap Save to keep."));
+    else if (pid_state == 3 && pid_new) text_c(0, 0, TFT_WIDTH, F_S, C_OK, C_BG, TR("完成並套用，按「存檔」保留。", "Done, applied. Tap Save to keep."));
+    // v3.4.7 (GPT R4 F19): stopped, or M303 gave up (too hot, timeout): it said "done" too
+    else if (pid_state == 3) text_c(0, 0, TFT_WIDTH, F_S, C_WARN, C_BG, pid_stopped ? TR("已停止，數值沒有改。", "Stopped, values not changed.") : TR("調校沒有完成，數值沒有改。", "Tuning not completed, values not changed."));
     else                     text_c(0, 0, TFT_WIDTH, F_S, C_MUTED, C_BG, TR("調校時別碰噴頭和熱床。", "Hands off the hotend and bed."));
 
     if (busy) {
