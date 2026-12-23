@@ -737,16 +737,25 @@ bool qqs_resume_unpark() {
   if (axes_should_home() || !all_axes_trusted()) { ui.set_status(TR("請先歸零", "Home first")); return false; }
 
   HOTEND_LOOP() thermalManager.reset_hotend_idle_timer(e);
-  if (thermalManager.degTargetHotend(active_extruder) && !thermalManager.hotEnoughToExtrude(active_extruder))
-    thermalManager.wait_for_hotend(active_extruder, false);
+  // GPT R3 F14-B: a wait cut short (Stop) can end above the cold extrusion limit: its result counts, not the temperature
+  if (thermalManager.degTargetHotend(active_extruder) && !thermalManager.hotEnoughToExtrude(active_extruder)
+      && !thermalManager.wait_for_hotend(active_extruder, false)) return false;
+  if (card.flag.abort_sd_printing || axes_should_home()) return false;
   if (!thermalManager.hotEnoughToExtrude(active_extruder)) {
     ui.set_status(TR("噴頭沒在加熱，先把溫度設回去", "Hotend is off, set the temp first"));
     return false;
   }
 
-  // Homed while paused: the nozzle is at the top, where only the centre can be reached. Down first.
-  const float top = qqs::z_max_at(resume_position.x, resume_position.y);
-  if (current_position.z > top && top > resume_position.z) do_blocking_move_to_z(top, NOZZLE_PARK_Z_FEEDRATE);
+  // Homed or moved while paused: the way back may not be reachable at this height. Down first, as little as possible,
+  // never below the print. (Paused so high that it did not park: no XY move, nothing to check.)
+  if (current_position.x != resume_position.x || current_position.y != resume_position.y) {
+    const float top = qqs::seg_z_max(current_position, resume_position);
+    if (current_position.z > top) {
+      // (0.5 of the 2 mm margin: rounding, a park right at the limit)
+      if (top < resume_position.z - 0.5f) { ui.set_status(TR("太高，回不到列印位置", "Too high to get back to the print")); return false; }
+      do_blocking_move_to_z(_MAX(top, resume_position.z), NOZZLE_PARK_Z_FEEDRATE);
+    }
+  }
 
   // XY first (at the park height), then Z — the same straight segment the park came along
   destination.set(resume_position.x, resume_position.y, current_position.z, current_position.e);

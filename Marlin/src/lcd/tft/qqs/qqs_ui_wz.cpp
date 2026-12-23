@@ -161,7 +161,7 @@ namespace qqs {
     }
   }
   static void skip_step() {
-    if (wz.cur >= wz.n || !skippable(wz.seq[wz.cur])) return;
+    if (wz.cur >= wz.n || wz.pend || !skippable(wz.seq[wz.cur])) return;
     wz.st[wz.cur] = ST_SKIP;
     first_todo();
     if (wz.cur >= wz.n) ui.goto_screen(wz_end_screen); else redraw();
@@ -199,6 +199,7 @@ namespace qqs {
       sprintf_P(v, PSTR("%u. %s"), i + 1, step_name(wz.seq[i]));   // drawn with F_S
       text(10, y, F_S, c, C_BG, v);
       const char *m = st == ST_DONE ? TR("完成", "Done") : st == ST_SKIP ? TR("略過", "Skipped")
+                    : st == ST_FAIL ? TR("失敗", "Failed")
                     : now ? TR("這一步", "This step") : (skippable(wz.seq[i]) ? TR("可略過", "Optional") : nullptr);
       if (m) text_r(310, y, F_S, c, C_BG, m);
     }
@@ -207,9 +208,9 @@ namespace qqs {
     else if (wz.cur < wz.n)
       text_c(0, 2 + wz.n * 17 + 2, TFT_WIDTH, F_S, C_TEXT, C_BG, step_hint(wz.seq[wz.cur]));
 
-    const bool can_skip = wz.cur < wz.n && skippable(wz.seq[wz.cur]);
+    const bool can_skip = !wz.pend && wz.cur < wz.n && skippable(wz.seq[wz.cur]);
     Btn s; s.icon = &qqs_i28_player_play; s.label = TR("開始這一步", "Start"); s.fg = C_ACCENT; s.border = C_ACCENT;
-    s.enabled = !job_active();
+    s.enabled = !job_active() && !wz.pend;       // GPT R3 F10: a save still on its way belongs to this step
     if (can_skip) {
       Btn k; k.label = TR("略過", "Skip"); button(4, 180, 100, 56, k, skip_step);
       button(108, 180, 208, 56, s, start_step);

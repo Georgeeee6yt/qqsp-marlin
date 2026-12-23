@@ -18,6 +18,8 @@ namespace qqs {
   bool reachable(const xyz_pos_t &p, const float margin = 2.0f);
   // Highest Z reachable at this XY (>= 0), or -1 if none.
   float z_max_at(const float x, const float y);
+  // Highest Z at which the whole straight XY move a -> b is reachable, -1 if it is not at any height.
+  float seg_z_max(const xyz_pos_t &a, const xyz_pos_t &b);
   // Park point for a pause starting from `from`.
   xyz_pos_t park_point(const xyz_pos_t &from);
   // Straight XY move a -> b at a.z stays reachable (13 samples).

@@ -9,6 +9,7 @@
 #include "qqs_espflash.h"
 #include "qqs_wifi_web.h"
 #include "../planner.h"
+#include "../../lcd/tft/qqs/qqs_tools.h"
 
 qqs_wifi_diag_t qqs_wdiag;
 qqs_wifi_net_t qqs_wnet;
@@ -469,7 +470,8 @@ void mks_wifi_parse_packet(ESP_PROTOC_FRAME *packet){
 				// v3.4.6 (GPT R1 F02): the module's idea of "idle" can be seconds old. Refused here: a heat wait (read
 				// from idle()), a print running or paused (its file is open on the card), moves still queued. Before,
 				// a paused print got through and a running one left the module in reset until power-off.
-				if (qqs_wifi_idle_ctx || printJobOngoing() || printingIsPaused() || card.isFileOpen() || planner.has_blocks_queued())
+				if (qqs_wifi_idle_ctx || printJobOngoing() || printingIsPaused() || card.isFileOpen() || planner.has_blocks_queued()
+				    || qqs::cal_active)   // GPT R3 F02: the paper steps too (heaters off, card away)
 					mks_wifi_refuse_upload('B');
 				else
 					mks_wifi_start_file_upload(packet);

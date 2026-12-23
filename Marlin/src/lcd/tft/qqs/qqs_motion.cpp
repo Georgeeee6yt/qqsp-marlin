@@ -54,6 +54,23 @@ namespace qqs {
     return lo;
   }
 
+  // v3.4.6 (GPT R3 F14-A): both ends within reach is not enough: on the way the move can pass closer to a tower, whose
+  // carriage then has to go up to 7 mm higher than at either end. Each tower is worst at the point nearest to it.
+  // (No radius check: it would turn down a print right at the edge for a rounding error.)
+  float seg_z_max(const xyz_pos_t &a, const xyz_pos_t &b) {
+    const xyz_pos_t home = { 0, 0, delta_height };
+    const float dx = b.x - a.x, dy = b.y - a.y, l2 = HYPOT2(dx, dy);
+    float top = delta_height;
+    LOOP_ABC(i) {
+      const float t = l2 > 0 ? constrain(((delta_tower[i].x - a.x) * dx + (delta_tower[i].y - a.y) * dy) / l2, 0.0f, 1.0f) : 0;
+      const xyz_pos_t p = { a.x + t * dx, a.y + t * dy, 0 };
+      float c, h;
+      if (!carriage_z(p, i, c) || !carriage_z(home, i, h)) return -1;
+      NOMORE(top, h - c - 2 - TERN0(QQS_ZADJ, _MAX(0.0f, _MAX(qqs_zadj::target, qqs_zadj::planned))));   // 2 = reachable()'s margin
+    }
+    return top;
+  }
+
   // Furthest reachable radius along `ang` at height z (2 mm steps, 3 mm back-off).
   static float r_max(const float z, const float c, const float s) {
     float best = -1;

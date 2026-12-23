@@ -443,9 +443,9 @@ void mks_wifi_start_file_upload(ESP_PROTOC_FRAME *packet){
    if (saved) {
      f_unlink(file_name);
      saved = f_rename(UPLOAD_TMP, file_name) == FR_OK;
-     if (!saved) fail_reason = 'C';
+     if (!saved) fail_reason = 'C';                 // GPT R3 F04: the complete UPLOAD.TMP stays, it can be renamed on a PC
    }
-   if (!saved) f_unlink(UPLOAD_TMP);
+   else f_unlink(UPLOAD_TMP);
 
    qqs_wdiag.up_recv = file_inc_size;
    qqs_wdiag.up_written = file_size_writen;
@@ -454,12 +454,14 @@ void mks_wifi_start_file_upload(ESP_PROTOC_FRAME *packet){
          TERN_(USE_WATCHDOG, wd_reset());
          mks_wifi_sd_deinit();
          DEBUG("Remount SD");
-         esp_word('K');
+         if (!card.isMounted()) card.mount();
+         const bool mounted = card.isMounted();       // GPT R3 F01: 'K' also means the card can be used
+         esp_word(mounted ? 'K' : 'E');
 
          #if ENABLED(TFT_480x320) || ENABLED(TFT_480x320_SPI)
          mks_end_transmit();
          #endif
-         ui.set_status((const char *)"Upload done",true);
+         ui.set_status(mounted ? (const char *)"Upload done" : (const char *)"File saved, but no SD card",true);
          DEBUG("Upload ok");
          BUZZ(1000,260);
 

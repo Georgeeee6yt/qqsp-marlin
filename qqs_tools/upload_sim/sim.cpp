@@ -13,7 +13,7 @@ using std::string;
 static uint64_t T=0;                       // us
 static ucontext_t cB,cM,cMain; static char stB[1<<18],stM[1<<18];
 static int cur=0;                          // 1 board 2 module
-static bool io4=true, espRst=false, trace=false; static uint32_t bBaud=115200,mBaud=115200;
+static bool qqs_io4_hold=false; static bool io4=true, espRst=false, trace=false; static uint32_t bBaud=115200,mBaud=115200;
 static bool same(uint32_t a,uint32_t b){ double r=double(a)/b; return r>0.95&&r<1.05; }
 static std::deque<uint8_t> bRx,mRx; static bool dmaOn=false;
 static int resets=0; static std::vector<string> blog;
@@ -25,7 +25,7 @@ static void toBoard(uint8_t c){ bool ok=same(bBaud,mBaud); if(dmaOn&&mBaud>20000
   if(dmaOn) dma_byte(c); else if(bRx.size()<512) bRx.push_back(c); }
 // ---------- SD ----------
 typedef unsigned UINT; typedef int FRESULT; enum{FR_OK=0,FR_DISK_ERR=1,FR_NO_FILE=4,FR_EXIST=8,FR_LOCKED=9}; enum{FA_CREATE_ALWAYS=8,FA_WRITE=2};
-static std::map<string,string> sd; static long sdFree=1L<<40; static bool closeErr=false; static long writeErrAt=-1; static uint32_t sdWriteUs=3000;
+static std::map<string,string> sd; static long sdFree=1L<<40; static bool closeErr=false,renErr=false; static int mountErr=0; static long writeErrAt=-1; static uint32_t sdWriteUs=3000;
 struct FIL{string n;}; struct FATFS{}; static FATFS FATFS_Obj; static FRESULT res;
 static string nm(const char*p){ string s(p); return s.rfind("0:/",0)==0?s.substr(3):s; }
 static FRESULT f_mount(FATFS*,const char*,int){return FR_OK;}
@@ -34,7 +34,7 @@ static void bspend(uint64_t us);
 static FRESULT f_write(FIL*f,const uint8_t*d,UINT n,UINT*w){ bspend(sdWriteUs); if(writeErrAt>=0&&(long)sd[f->n].size()>=writeErrAt){*w=0;return FR_DISK_ERR;} UINT k=n; if((long)k>sdFree) k=sdFree; sdFree-=k; sd[f->n].append((const char*)d,k); *w=k; return FR_OK; }
 static FRESULT f_close(FIL*){ return closeErr?FR_DISK_ERR:FR_OK; }
 static FRESULT f_unlink(const char*n){ return sd.erase(nm(n))?FR_OK:FR_NO_FILE; }
-static FRESULT f_rename(const char*a,const char*b){ if(sd.count(nm(b))) return FR_EXIST; auto it=sd.find(nm(a)); if(it==sd.end()) return FR_NO_FILE; string v=it->second; sd.erase(it); sd[nm(b)]=v; return FR_OK; }
+static FRESULT f_rename(const char*a,const char*b){ if(renErr) return FR_DISK_ERR; if(sd.count(nm(b))) return FR_EXIST; auto it=sd.find(nm(a)); if(it==sd.end()) return FR_NO_FILE; string v=it->second; sd.erase(it); sd[nm(b)]=v; return FR_OK; }
 // ---------- board mocks ----------
 namespace board {
 typedef uint32_t millis_t;
@@ -65,7 +65,8 @@ static void WRITE(int p,int v){ if(p==MKS_WIFI_IO4) io4=v; else if(v==0){ espRst
 static void delay(int ms){ bspend(ms*1000ull);} static void safe_delay(int ms){delay(ms);} static uint32_t millis(){return T/1000;}
 struct{ int b=60,e=0,off=0; int degTargetBed(){return b;} int degTargetHotend(int){return e;} void setTargetBed(int v){b=v;} void setTargetHotend(int v,int){e=v;} void disable_all_heaters(){b=e=0;off++;} void qqs_tr_reset(){} void task(){} } thermalManager;
 struct{ string last; void set_status(const char*s,bool){last=s; if(trace)printf("      [%7.2fs] LCD: %s\n",T/1e6,s);} void update(){} } ui;
-struct{ bool open=false; void release(){} void mount(){bspend(600000);} bool isFileOpen(){return open;} } card;
+struct{ bool open=false,ok=true; void release(){ok=false;} void mount(){bspend(600000); if(mountErr>0) mountErr--; else ok=true;} bool isMounted(){return ok;} bool isFileOpen(){return open;} } card;
+} namespace qqs{ static bool cal_active=false; } namespace board {
 struct CardReader{ static bool p; static bool isPrinting(){return p;} }; bool CardReader::p=false;
 static bool paused=false,moving=false,qqs_wifi_idle_ctx=false; static bool printJobOngoing(){return CardReader::p;} static bool printingIsPaused(){return paused;} struct{bool has_blocks_queued(){return moving;}} planner;
 static void BUZZ(int ms,int){ bspend(ms*1000ull);} 
@@ -102,7 +103,7 @@ static uint32_t millis(){ adv(2); return T/1000; } static void delay(int ms){ ad
 struct String:string{ using string::string; String(const string&s):string(s){} bool operator!=(const void*)const{return true;} int lastIndexOf(char c)const{ auto p=rfind(c); return p==npos?-1:(int)p;} };
 typedef char boolean_; typedef bool boolean;
 struct{ size_t available(){ adv(3); return mRx.size(); } int read(){ if(mRx.empty())return -1; int c=mRx.front(); mRx.pop_front(); return c;} void flush(){} size_t write(const char*d,size_t n){ for(size_t i=0;i<n;i++){ static double fr=0; fr+=10e6/mBaud; if(fr>=1){ uint64_t k=fr; fr-=k; adv(k);} toBoard(d[i]); } return n; } void readBytes(char*,size_t){} void begin(uint32_t b){mBaud=80000000u/(80000000u/b);} void end(){} uint32_t baudRate(){return mBaud==2000000?1958400:mBaud;} } Serial;
-enum{McuTfrReadyPin,EspReqTransferPin}; static int digitalRead(int){return io4;} static void digitalWrite(int,int){}
+enum{McuTfrReadyPin,EspReqTransferPin}; static int digitalRead(int){return io4||qqs_io4_hold;} static void digitalWrite(int,int){}
 #define ESP8266_CLOCK 80000000u
 struct{ uint32_t operator=(uint32_t v){ mBaud=ESP8266_CLOCK/v; return v;} } usd; 
 #define USD(x) usd
@@ -144,7 +145,7 @@ static string gen(size_t n){ string s; uint32_t x=n; while(s.size()<n){ x=x*1103
 static int fails=0;
 static void show(const char*what,const string&want,const char*name){ auto it=sd.find(name); string f= it==sd.end()?"no file": it->second==want?"file OK":"FILE WRONG("+std::to_string(it->second.size())+"/"+std::to_string(want.size())+")"; string extra; for(auto&p:sd) if(p.first!=name) extra+=" +"+p.first;
   bool okweb=mod::code==200, okfile=it!=sd.end()&&it->second==want; printf("%-46s web=%d %-22s %s%s bed=%d%s\n",what,mod::code,mod::reply.c_str(),f.c_str(),extra.c_str(),board::thermalManager.b, okweb&&!okfile?"   <-- FALSE SUCCESS":""); }
-static void run(std::function<void()> f){ T=0; bRx.clear(); mRx.clear(); sd.clear(); sdFree=1L<<40; closeErr=false; writeErrAt=-1; dropAt=corruptLenAt=sentBytes=0; io4=true; espRst=false; resets=0; dmaOn=false; bBaud=mBaud=115200; memset(&board::qqs_wdiag,0,sizeof(board::qqs_wdiag)); board::qqs_wdiag.hs_req=board::pollH; board::dma_stopped=0; board::thermalManager.b=60; board::CardReader::p=board::paused=board::moving=board::qqs_wifi_idle_ctx=board::card.open=false;
+static void run(std::function<void()> f){ T=0; bRx.clear(); mRx.clear(); sd.clear(); sdFree=1L<<40; closeErr=renErr=false; mountErr=0; qqs::cal_active=false; board::card.ok=true; writeErrAt=-1; dropAt=corruptLenAt=sentBytes=0; io4=true; espRst=false; resets=0; dmaOn=false; bBaud=mBaud=115200; memset(&board::qqs_wdiag,0,sizeof(board::qqs_wdiag)); board::qqs_wdiag.hs_req=board::pollH; board::dma_stopped=0; board::thermalManager.b=60; board::CardReader::p=board::paused=board::moving=board::qqs_wifi_idle_ctx=board::card.open=false;
   mod::transfer_state=mod::TRANSFER_IDLE; mod::transfer_file_flag=mod::rcv_end_flag=false; mod::qqsFast=false; mod::qqsBoardNew=true; mod::uart_send_size=0; mod::stallTail=0; mod::kbs=200; mod::cl.up=true; mod::script=f;
   getcontext(&cB); cB.uc_stack.ss_sp=stB; cB.uc_stack.ss_size=sizeof stB; cB.uc_link=0; makecontext(&cB,(void(*)())board::run,0); getcontext(&cM); cM.uc_stack.ss_sp=stM; cM.uc_stack.ss_size=sizeof stM; cM.uc_link=0; makecontext(&cM,(void(*)())mod::entry,0); cur=2; swapcontext(&cMain,&cM); }
 int main(int c,char**v){ trace=c>1&&v[1][0]=='t'; if(getenv("OLDMOD")) board::pollH=false; setvbuf(stdout,0,_IONBF,0);
@@ -157,9 +158,13 @@ int main(int c,char**v){ trace=c>1&&v[1][0]=='t'; if(getenv("OLDMOD")) board::po
   run([&]{ sdFree=100000; up("a.gcode",A); show("T04a card full",A,"a.gcode"); });
   run([&]{ writeErrAt=100000; up("a.gcode",A); show("T04b write error",A,"a.gcode"); });
   run([&]{ closeErr=true; up("a.gcode",A); show("T04c error when closing the file",A,"a.gcode"); });
+  run([&]{ sd["a.gcode"]="old"; renErr=true; up("a.gcode",A); show("T04d error when renaming",A,"a.gcode"); if(sd["UPLOAD.TMP"]!=A) printf("      the complete UPLOAD.TMP is gone!\n"); });
+  run([&]{ mountErr=1; up("a.gcode",A); show("T04e card mounts at the second try",A,"a.gcode"); });
+  run([&]{ mountErr=9; up("a.gcode",A); show("T04f card does not mount again",A,"a.gcode"); if(mod::code==200) printf("      said saved without a usable card!\n"); });
   run([&]{ string old="old"; sd["a.gcode"]=old; up("a.gcode",A,150000); show("T05a same name, cut off (old must stay)",old,"a.gcode"); });
   run([&]{ sd["a.gcode"]="old"; up("a.gcode",A); show("T05b same name, replaced",A,"a.gcode"); });
-  for(int k=0;k<4;k++) run([&,k]{ (k==0?board::CardReader::p:k==1?board::paused:k==2?board::moving:board::qqs_wifi_idle_ctx)=true; board::thermalManager.off=0; up("a.gcode",A); const char*w[]={"T06a board printing (module thinks idle)","T06b board paused","T06c board moving","T06d board in a heat wait"}; show(w[k],A,"a.gcode"); if(board::thermalManager.off) printf("      heaters were switched off, SD taken away!\n"); });
+  for(int k=0;k<5;k++) run([&,k]{ (k==4?qqs::cal_active:k==0?board::CardReader::p:k==1?board::paused:k==2?board::moving:board::qqs_wifi_idle_ctx)=true; board::thermalManager.off=0; up("a.gcode",A); const char*w[]={"T06a board printing (module thinks idle)","T06b board paused","T06c board moving","T06d board in a heat wait","T06e paper calibration on the board"}; show(w[k],A,"a.gcode"); if(board::thermalManager.off) printf("      heaters were switched off, SD taken away!\n"); });
+  run([&]{ board::card.open=true; io4=true; qqs_io4_hold=true; up("a.gcode",A); qqs_io4_hold=false; board::card.open=false; int c0=board::qqs_wdiag.up_count; guarded([]{ idle(15); }); printf("%-46s web=%d, late uploads started by the board: %d\n","T16 board not ready, then ready again",code,board::qqs_wdiag.up_count-c0); });
   run([&]{ string n(96-6,'x'); n+=".gcode"; up(n.c_str(),A); show("T07a name of 96 bytes",A,n.c_str()); });
   run([&]{ dropAt=100500; up("a.gcode",A); show("T13 one byte lost on the line",A,"a.gcode"); up("a.gcode",A); show("T13b next upload",A,"a.gcode"); });
   run([&]{ corruptLenAt=1024*40+3; up("a.gcode",A); show("T14 damaged length field",A,"a.gcode"); });
