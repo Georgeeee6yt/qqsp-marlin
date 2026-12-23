@@ -169,14 +169,18 @@ uint32_t SD_transfer(uint8_t *buf, uint32_t blk, uint32_t cnt, uint32_t dir){
 // re-init by Marlin right after that dropped the last write -- George 2026-11-27: after an ESP flash the
 // renamed file had both names (FatFs wrote the new entry, the removal of the old one was lost), and the
 // entry left over after deleting one of them pointed at freed clusters. 0 = ready, 1 = timeout.
+// v3.4.7 (GPT R5 F24): timed with the CPU's cycle counter. During an upload SysTick is off, millis() stands still and a
+// card that never gets ready held the board here until the watchdog. ms: up to 59 s (32 bit at 72 MHz).
 uint8_t SD_wait_ready(const uint32_t ms) {
-	const uint32_t t0 = millis();
+	CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
+	DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
+	const uint32_t t0 = DWT->CYCCNT, cycles = ms * (F_CPU / 1000UL);
 	do {
 		if (SD_Cmd(SD_CMD13, SDCard.RCA, SDIO_RESP_SHORT, (uint32_t*)response) == 0) {
 			SD_check_status((SD_Status_TypeDef*)&SDStatus, (uint32_t*)&response[0]);
 			if (SDStatus.current_state == 4 && SDStatus.ready_for_data) return 0;
 		}
-	} while (millis() - t0 < ms);
+	} while (DWT->CYCCNT - t0 < cycles);
 	return 1;
 }
 

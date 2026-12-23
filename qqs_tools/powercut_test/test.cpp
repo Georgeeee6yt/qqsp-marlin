@@ -26,15 +26,20 @@ static void upload(long total,long cut,bool sync){
   while(n<total&&left){ UINT c=(k++&1)?5120:5632; if(n+c>total)c=total-n; for(UINT i=0;i<c;i+=4)*(uint32_t*)(buf+i)=n+i; if(f_write(&f,buf,c,&bw)||bw!=c){ if(cut<0)bad++; return; } if(!n&&sync&&f_sync(&f))return; n+=c; }
   if(cut<0){ if(f_close(&f))bad++; f_unlink("0:/big.gcode"); if(f_rename("0:/UPLOAD.TMP","0:/big.gcode"))bad++; }
 }
-static bool good(long total){ FIL f; UINT br; if(f_open(&f,"0:/big.gcode",FA_READ))return false; bool ok=(long)f_size(&f)==total; for(long n=0;ok&&n<total;n+=br){ if(f_read(&f,buf,6144,&br)||!br)return false; for(UINT i=0;i+4<=br;i+=4) if(*(uint32_t*)(buf+i)!=uint32_t(n+i)) ok=false; } f_close(&f); return ok; }
+static bool good(long total){ FIL f; UINT br; if(f_open(&f,"0:/big.gcode",FA_READ))return false; bool ok=(long)f_size(&f)==total; for(long n=0;ok&&n<total;n+=br){ if(f_read(&f,buf,6144,&br)||!br)return false; for(UINT i=0;i<br;i++) if(buf[i]!=BYTE(uint32_t((n+i)&~3L)>>(8*((n+i)&3)))) ok=false; } f_close(&f); return ok; }
+// FAT copies the same, FSInfo = what is really free
+static int notes=0;
+static void copies(){ std::vector<uint32_t> G(fs.n_fatent); rd(); pread(fd,G.data(),fs.n_fatent*4,(off_t)(fs.fatbase+fs.fsize)*512); if(fs.n_fats==2&&F!=G) bad++; }
 int main(){
-  fd=open("card.img",O_RDWR|O_CREAT|O_TRUNC,0644); if(ftruncate(fd,SZ))return 1; srand(7); int rc=0;
-  for(int sync=0;sync<2;sync++){
-    static BYTE w[65536]; MKFS_PARM m={FM_FAT32,1,0,0,32768}; left=-1; die("mkfs",f_mkfs("0:",&m,w,sizeof w)); boot(); const long base=used();
-    const long T=12*1048576L+777; int nb=0; long worst=0; const int N=150;
-    for(int i=0;i<N;i++){ boot(); long cut = i<40 ? i+1 : 1+rand()%26000; upload(T,cut,sync); boot(); upload(T,-1,sync); boot(); long u=used()-base; if(!good(T))nb++; long lost=u-chain("0:/big.gcode"); if(lost>worst)worst=lost; }
-    long lost=used()-base-chain("0:/big.gcode"); printf("%-28s %d cuts at any sector, each followed by a full upload: %d bad files, %d errors, space nobody owns: %.1f MB\n",sync?"with f_sync (v3.4.7):":"without (v3.4.6):",N,nb,bad,lost*fs.csize/2048.);
-    if(sync&&(nb||bad||lost*fs.csize/2>1024)) rc=1; bad=0;
+  fd=open("card.img",O_RDWR|O_CREAT|O_TRUNC,0644); if(ftruncate(fd,SZ))return 1; int rc=0;
+  struct { int fats; long clus,T; int N; } cfg[]={{1,32768,12*1048576L+777,150},{2,32768,12*1048576L+777,60},{2,4096,128*1024L+777,200},{2,4096,3*1048576L+1,100}};
+  for(auto&c:cfg) for(int sync=0;sync<2;sync++){
+    static BYTE w[65536]; MKFS_PARM m={FM_FAT32,(BYTE)c.fats,0,0,(DWORD)c.clus}; left=-1; die("mkfs",f_mkfs("0:",&m,w,sizeof w)); boot(); const long base=used(); srand(7);   // the same cuts for both
+    int nb=0,cuts=0; long prev=0,most=0; bad=0;
+    for(int i=0;i<c.N;i++){ boot(); long cut = i<60 ? i+1 : 1+rand()%(c.T/512*c.fats); upload(c.T,cut,sync); boot(); upload(c.T,-1,sync); boot(); if(!good(c.T))nb++; copies(); rd(); long lost=used()-base-chain("0:/big.gcode"); if(lost>prev)cuts++; if(lost-prev>most)most=lost-prev; prev=lost; }
+    printf("%d FAT, %2ld KB clusters, %5ld KB file, %s %3d cuts: %d bad files, %d errors, nobody owns %7ld KB (after %d of the cuts, at most %ld clusters each)\n",c.fats,c.clus/1024,c.T/1024,sync?"v3.4.7:":"v3.4.6:",c.N,nb,bad,prev*c.clus/1024,cuts,most);
+    // Not zero: power gone after the first block's clusters are marked and before the folder entry is written
+    if(nb||bad||(sync&&most*c.clus>8192&&most>1)) rc=1;
   }
   puts(rc?"FAIL":"OK"); return rc;
 }
