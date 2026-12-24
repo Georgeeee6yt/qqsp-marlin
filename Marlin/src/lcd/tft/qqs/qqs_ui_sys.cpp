@@ -15,6 +15,9 @@
 
 #include "qqs_ui_priv.h"
 #include "qqs_motion.h"
+#include "qqs_settings.h"
+
+bool qqs_hold_motors();   // qqs_ui_tools.cpp
 
 // v3.4.5: measure instead of guess (GPT memory review). At the very start of setup() the RAM between the end
 // of the static data and the stack is painted with a pattern; qqs_stack_free() counts how much of it, from
@@ -334,6 +337,18 @@ namespace qqs {
     if (save_seen != qqs_save_seq) {
       save_seen = qqs_save_seq;
       if (!qqs_save_ok) { ui.set_status(TR("存檔失敗", "Save failed")); redraw(); }
+    }
+    // v3.4.8 (George): a print started from outside (slicer: upload and print = M23 + M24) goes to the printing screen from
+    // whatever page is up. Move, Filament, G-code ... never time out: they stayed there, with Home / Motors off / jog
+    // buttons that would have gone into the running print. Not out of a question or a job at the nozzle: once that is over.
+    {
+      static bool sd_was = false, sd_go = false;
+      const bool sd_now = IS_SD_PRINTING();
+      if (sd_now != sd_was) sd_go = sd_was = sd_now;
+      if (sd_go) {
+        if (ui.on_status_screen()) sd_go = false;
+        else if (!wait_for_user && !in_pause_screen() && !qqs_drv_lock && !qqs_hold_motors()) { sd_go = false; term_close(); ui.return_to_status(); }
+      }
     }
     ex_poll();                           // v3.2.32: extruder-page test clean-up, whatever screen is up
     TERN_(ADVANCED_PAUSE_FEATURE, qqs_pause_poll());   // v3.4.5: saved pause modes don't outlive the pause

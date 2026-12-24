@@ -14,6 +14,7 @@ extern uint16_t qqs_tftq_wraps, qqs_tft_unstuck;   // TFT queue wrap-arounds / a
 
 namespace qqs {
   void ex_poll();                        // qqs_ui_tools.cpp: extruder-page test clean-up (called from sys_poll)
+  void term_close();                     // qqs_ui_tools.cpp: the G-code page was left without its Back button
   inline void redraw() { ui.refresh(LCDVIEW_REDRAW_NOW); }
   inline bool job_active() { return printJobOngoing() || card.isFileOpen(); }
   // v3.4.4: G-code running or moves queued (homing from any source, jogging...). SD mounts and

@@ -1443,6 +1443,8 @@ namespace qqs {
     ui.goto_screen(term_screen);
   }
 
+  void term_close() { term_open = false; }
+
   void term_capture(const uint8_t c, const bool wifi_only) {
     if (!term_open) return;
     if (wifi_only && c != '\n' && c != '\r') term_line_wifi = true;

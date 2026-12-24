@@ -571,16 +571,22 @@ namespace qqs {
     }
   }
 
-  // Web page (M2014): start only from the home screen or the file list, never in the middle of a tool.
+  // Web page (M2014): start only from the home screen, the file list or (v3.4.8) a page with nothing under way: Move, Filament,
+  // Settings. Never in the middle of a tool.
+  static void move_screen();
+  static void filament_screen();
+  static void settings_screen();
   bool wifi_can_start() {
-    return ui.on_status_screen() || ui.currentScreen == files_screen || ui.currentScreen == file_confirm_screen;
+    const screenFunc_t s = ui.currentScreen;
+    return ui.on_status_screen() || s == files_screen || s == file_confirm_screen
+        || s == move_screen || s == filament_screen || s == settings_screen;
   }
   void upload_no_room(const bool early) {
     ui.set_status(early ? TR("SD 卡空間不足，沒有接收", "SD card: not enough room") : TR("SD 卡滿了，上傳失敗", "SD card full, upload failed"), true);
     if (early) ERR_BUZZ();
   }
   void wifi_started() {
-    if (ui.currentScreen == files_screen || ui.currentScreen == file_confirm_screen) ui.return_to_status();
+    if (!ui.on_status_screen()) ui.return_to_status();
     ui.reset_status();
   }
 
@@ -613,9 +619,6 @@ namespace qqs {
     if (run("G28\nM117")) ui.set_status(TR("歸零中…", "Homing…"));   // M117 with no text puts the normal status back
     redraw();
   }
-  static void move_screen();
-  static void filament_screen();
-  static void settings_screen();
   static void act_move()     { ui.goto_screen(move_screen); }
   static void act_filament() {
     TERN_(ADVANCED_PAUSE_FEATURE, if (printingIsPaused()) qqs_pause_own());   // v3.4.5 (GPT R2-2)
